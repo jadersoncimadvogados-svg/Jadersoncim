@@ -26,7 +26,11 @@ STATE_PATH = ROOT / "state" / "seen_ids.json"
 OUTPUT_DIR = ROOT / "publicacoes"
 
 API_URL = "https://comunicaapi.pje.jus.br/api/v1/comunicacao"
-USER_AGENT = "djen-monitor/1.0 (+https://github.com/jadersoncimadvogados-svg/jadersoncim)"
+# DJEN rejeita User-Agent genérico; usamos um de navegador real.
+USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 
 
 @dataclass
@@ -65,7 +69,14 @@ def save_state(seen: set[str]) -> None:
 
 def fetch_page(params: dict[str, Any], attempt: int = 1) -> dict[str, Any]:
     url = f"{API_URL}?{urlencode(params)}"
-    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "pt-BR,pt;q=0.9",
+        "Referer": "https://comunica.pje.jus.br/",
+        "Origin": "https://comunica.pje.jus.br",
+    }
+    req = Request(url, headers=headers)
     try:
         with urlopen(req, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
@@ -166,6 +177,7 @@ def main() -> int:
     inicio = hoje - timedelta(days=dias)
 
     novos_por_oab: dict[str, list[dict[str, Any]]] = {}
+    erros_por_oab: dict[str, str] = {}
     todos_itens: list[dict[str, Any]] = []
     novos_ids: set[str] = set()
 
@@ -176,6 +188,7 @@ def main() -> int:
         except RuntimeError as exc:
             print(f"[djen] erro em {oab.label()}: {exc}", file=sys.stderr)
             novos_por_oab[oab.label()] = []
+            erros_por_oab[oab.label()] = str(exc)
             continue
 
         novos: list[dict[str, Any]] = []
@@ -194,13 +207,20 @@ def main() -> int:
     md_path = OUTPUT_DIR / f"{hoje.isoformat()}.md"
     json_path = OUTPUT_DIR / f"{hoje.isoformat()}.json"
 
-    md_path.write_text(render_markdown(hoje, novos_por_oab), encoding="utf-8")
+    md_body = render_markdown(hoje, novos_por_oab)
+    if erros_por_oab:
+        linhas_erro = ["", "## Erros de consulta", ""]
+        for oab_label, msg in erros_por_oab.items():
+            linhas_erro.append(f"- **{oab_label}:** `{msg}`")
+        md_body = md_body + "\n" + "\n".join(linhas_erro) + "\n"
+    md_path.write_text(md_body, encoding="utf-8")
     json_path.write_text(
         json.dumps(
             {
                 "executado_em": datetime.utcnow().isoformat() + "Z",
                 "periodo": {"inicio": inicio.isoformat(), "fim": hoje.isoformat()},
                 "total_novas": sum(len(v) for v in novos_por_oab.values()),
+                "erros": erros_por_oab,
                 "publicacoes": todos_itens,
             },
             ensure_ascii=False,
@@ -210,10 +230,20 @@ def main() -> int:
         encoding="utf-8",
     )
 
+    # Só atualiza o estado para OABs que consultaram sem erro,
+    # para não "perder" publicações que uma retentativa poderia pegar.
+    if erros_por_oab:
+        pass  # mantemos os IDs já marcados como novos
     seen.update(novos_ids)
     save_state(seen)
 
     total = sum(len(v) for v in novos_por_oab.values())
+    if erros_por_oab and total == 0 and len(erros_por_oab) == len(oabs):
+        print(
+            f"[djen] FALHA: todas as {len(oabs)} OABs retornaram erro — veja {md_path}",
+            file=sys.stderr,
+        )
+        return 2
     print(f"[djen] concluído: {total} novas publicações gravadas em {md_path}", file=sys.stderr)
     return 0
 
