@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AFAJTI – Diretoria</title>
+<meta name="theme-color" content="#0f1b2d">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AFAJTI">
+<style>
+:root{--bg:#0f1b2d;--card:#172740;--card2:#1d3050;--tx:#eaf1fb;--mut:#8fa5c4;--azul:#257de0;--lar:#f47230;--ver:#00b894;--verm:#ff6b6b;--bd:#27406a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 16px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--bd)}
+header h1{font-size:17px;margin:0;flex:1}
+header small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+select,button{font:inherit;color:var(--tx)}
+select{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 10px}
+main{padding:14px 16px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:0 0 8px;font-weight:600}
+.hero{background:linear-gradient(160deg,#1d4f95,#173766);border:0}
+.hero .v{font-size:34px;font-weight:700;letter-spacing:-.5px}
+.hero .s{color:#c6dcf6;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.k{background:var(--card2);border-radius:12px;padding:10px}
+.k .l{color:var(--mut);font-size:12px}
+.k .n{font-size:19px;font-weight:650;margin-top:2px}
+.pos{color:var(--ver)}.neg{color:var(--verm)}
+.un{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--bd)}
+.un:first-of-type{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.un .nm{flex:1}.un .nm small{display:block;color:var(--mut);font-size:12px}
+.un .vl{font-weight:650;text-align:right}
+.alert{border-left:4px solid var(--lar);background:#2a2433}
+.alert.r{border-color:var(--verm)}
+.alert ul{margin:4px 0 0;padding-left:18px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;text-align:right;border-top:1px solid var(--bd)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600;font-size:12px;border-top:0}
+tr.t td{font-weight:700;background:var(--card2)}
+.seg{display:flex;gap:6px;margin-bottom:12px;overflow:auto}
+.seg button{flex:1;white-space:nowrap;background:var(--card);border:1px solid var(--bd);border-radius:999px;padding:8px 12px}
+.seg button.on{background:var(--azul);border-color:var(--azul);color:#fff}
+nav{position:fixed;bottom:0;left:0;right:0;background:#0b1525;border-top:1px solid var(--bd);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:10px 4px 9px;color:var(--mut);font-size:11px}
+nav button b{display:block;font-size:20px;line-height:1.1;font-weight:400}
+nav button.on{color:#fff}
+nav button.on b{color:var(--azul)}
+.btn{display:block;width:100%;background:var(--azul);border:0;border-radius:12px;padding:13px;font-weight:600;margin-top:8px;text-align:center}
+.btn.s{background:var(--card2);border:1px solid var(--bd)}
+.vazio{text-align:center;padding:36px 12px}
+.vazio h2{text-transform:none;font-size:20px;color:var(--tx);letter-spacing:0}
+.mut{color:var(--mut);font-size:13px}
+svg.g{width:100%;height:auto;display:block}
+svg .tk{fill:var(--mut);font-size:10px}
+svg .gr{stroke:var(--bd);stroke-width:1}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.ev{padding:10px 0;border-top:1px solid var(--bd)}.ev:first-of-type{border-top:0}
+.ev .top{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.tag{font-size:11px;background:var(--card2);border-radius:999px;padding:2px 8px;color:var(--mut);margin-left:6px;font-weight:400}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>AFAJTI <small id="sub">Acompanhamento da diretoria</small></h1>
+  <select id="ano" aria-label="Ano"></select>
+</header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<input type="file" id="arq" accept=".json,application/json" multiple>
+<script>
+(function () {
+"use strict";
+const KEY = "afajti_diretoria_v1";
+const UN = ["Mensalidades", "Sede", "Eventos"];
+const COR = { Mensalidades: "#257de0", Sede: "#f47230", Eventos: "#00b894" };
+const TRANSF = "Transferência entre contas";
+const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const brl = v => (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const cls = v => v > 0.004 ? "pos" : v < -0.004 ? "neg" : "";
+const soma = (a, f = x => x) => a.reduce((s, x) => s + (+f(x) || 0), 0);
+const somaObj = o => soma(Object.values(o || {}));
+const dataBR = d => d ? d.slice(0, 10).split("-").reverse().join("/") : "—";
+
+// ---------- dados (só o resumo agregado fica no aparelho) ----------
+let D = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } })();
+const gravar = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { alert("Não foi possível salvar os dados neste aparelho."); } };
+
+// Aceita: arquivo consolidado (formato "afajti-diretoria-v1") ou backup de um módulo (usa SÓ o campo "resumo").
+function extrair(json) {
+  const out = {};
+  const ok = r => r && typeof r === "object" && UN.includes(r.unidade) && r.meses && typeof r.meses === "object";
+  if (json && json.formato === "afajti-diretoria-v1" && json.unidades) { UN.forEach(u => { if (ok(json.unidades[u])) out[u] = json.unidades[u]; }); }
+  else if (ok(json && json.resumo)) out[json.resumo.unidade] = json.resumo;
+  else if (ok(json)) out[json.unidade] = json;
+  return out;
+}
+function mesclar(novos) {
+  const n = Object.keys(novos).length; if (!n) return 0;
+  D = D || { unidades: {} };
+  Object.entries(novos).forEach(([u, r]) => { const a = D.unidades[u]; if (!a || (r.geradoEm || "") >= (a.geradoEm || "")) D.unidades[u] = r; });
+  D.atualizadoEm = new Date().toISOString();
+  gravar(); return n;
+}
+async function importar(files) {
+  let tot = 0, bad = [];
+  for (const f of files) {
+    try { const n = mesclar(extrair(JSON.parse(await f.text()))); if (n) tot += n; else bad.push(f.name); } catch (e) { bad.push(f.name); }
+  }
+  render();
+  alert((tot ? `Dados atualizados (${tot} unidade${tot > 1 ? "s" : ""}).` : "Nenhum dado válido encontrado.") + (bad.length ? `\nIgnorado: ${bad.join(", ")}\n(Use o arquivo de backup exportado pelo sistema ou o "dados-afajti.json".)` : ""));
+}
+async function buscarRemoto(silencioso) {
+  try {
+    const r = await fetch("dados.json?_=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0;
+    const n = mesclar(extrair(await r.json())); render();
+    if (!silencioso) alert(n ? "Dados atualizados." : "O arquivo publicado não tem dados válidos.");
+  } catch (e) { if (!silencioso) alert("Não há dados publicados neste endereço. Peça o arquivo ao tesoureiro e use “Carregar arquivo”."); }
+}
+async function compartilhar() {
+  if (!D) return;
+  const blob = new Blob([JSON.stringify({ formato: "afajti-diretoria-v1", geradoEm: new Date().toISOString(), unidades: D.unidades })], { type: "application/json" });
+  const file = new File([blob], "dados-afajti.json", { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: "Dados AFAJTI" }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "dados-afajti.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- cálculos ----------
+const comps = ano => Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`);
+const un = u => D && D.unidades[u];
+const mesDe = (u, c) => (un(u) && un(u).meses[c]) || {};
+const semTransf = o => Object.entries(o || {}).filter(([k]) => k !== TRANSF).reduce((s, [, v]) => s + v, 0);
+function anosDisp() {
+  const s = new Set(); UN.forEach(u => un(u) && Object.keys(un(u).meses).forEach(c => s.add(+c.slice(0, 4))));
+  s.add(new Date().getFullYear()); return [...s].sort();
+}
+function serie(u, ano) { // por mês: receita, despesa (DRE, sem transferências), entradas/saídas de caixa
+  return comps(ano).map(c => { const m = mesDe(u, c); return { c, rec: somaObj(m.dreR), desp: somaObj(m.dreD), ent: semTransf(m.cxE), sai: semTransf(m.cxS), entT: somaObj(m.cxE), saiT: somaObj(m.cxS) }; });
+}
+function saldo(u, ano) { // saldo de caixa no fim do ano (ou hoje, se o ano é o corrente)
+  const r = un(u); if (!r) return null;
+  const ab = (r.saldoAbertura || {})[ano] || 0; const s = serie(u, ano);
+  return ab + soma(s, x => x.entT - x.saiT);
+}
+function sufixoAte(ano) { const h = new Date(); return ano === h.getFullYear() ? `até ${MESES[h.getMonth()]}/${String(ano).slice(2)}` : `em dez/${String(ano).slice(2)}`; }
+
+// ---------- gráfico ----------
+function grafico(labels, a, b) {
+  const W = 360, H = 170, m = { l: 38, r: 4, t: 8, b: 20 };
+  const max = Math.max(1, ...a, ...b), passo = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / passo) * passo;
+  const y = v => m.t + (H - m.t - m.b) * (1 - v / top), gw = (W - m.l - m.r) / labels.length, bw = Math.min(10, gw / 2 - 1);
+  const fk = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "k" : String(Math.round(v));
+  let s = `<svg class="g" viewBox="0 0 ${W} ${H}" role="img" aria-label="Receitas e despesas por mês">`;
+  [0, .5, 1].forEach(f => { const v = top * f; s += `<line class="gr" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text class="tk" x="${m.l - 4}" y="${y(v) + 3}" text-anchor="end">${fk(v)}</text>`; });
+  labels.forEach((l, i) => {
+    const x = m.l + i * gw + gw / 2;
+    [[a[i], "#00b894", -bw - .5], [b[i], "#f47230", .5]].forEach(([v, cor, dx]) => { if (v > 0) s += `<rect x="${x + dx}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="2" fill="${cor}"/>`; });
+    s += `<text class="tk" x="${x}" y="${H - 5}" text-anchor="middle">${l}</text>`;
+  });
+  return s + `</svg><div class="leg"><span><i style="background:#00b894"></i>Receitas</span><span><i style="background:#f47230"></i>Despesas</span></div>`;
+}
+
+// ---------- telas ----------
+let aba = "resumo", uSel = "Mensalidades", ano = new Date().getFullYear();
+
+function vazio() {
+  return `<div class="card vazio"><h2>Sem dados ainda</h2><p class="mut">Peça ao tesoureiro o arquivo <b>dados-afajti.json</b> (ou os backups do sistema) e carregue aqui. Os dados ficam só neste aparelho.</p>
+  <button class="btn" data-a="carregar">Carregar arquivo</button><button class="btn s" data-a="remoto">Buscar dados publicados</button></div>`;
+}
+
+function vResumo() {
+  const ud = UN.filter(un);
+  const sd = ud.map(u => ({ u, s: saldo(u, ano) })), total = soma(sd, x => x.s);
+  const tudo = ud.flatMap(u => serie(u, ano)), rec = soma(tudo, x => x.rec), desp = soma(tudo, x => x.desp), res = rec - desp;
+  const ent = soma(tudo, x => x.ent), sai = soma(tudo, x => x.sai);
+  let h = `<div class="card hero"><h2 style="color:#c6dcf6">Caixa total ${sufixoAte(ano)}</h2><div class="v">${brl(total)}</div><div class="s">Soma das ${sd.length} conta${sd.length > 1 ? "s" : ""} (mensalidades, sede e eventos)</div></div>`;
+  h += `<div class="card"><h2>Por conta</h2>${sd.map(x => `<div class="un"><span class="dot" style="background:${COR[x.u]}"></span><div class="nm">${x.u}<small>${esc(un(x.u).conta || "")}</small></div><div class="vl ${cls(x.s)}">${brl(x.s)}</div></div>`).join("")}</div>`;
+  h += `<div class="card"><h2>Resultado de ${ano}</h2><div class="grid">
+    <div class="k"><div class="l">Receitas</div><div class="n">${brl(rec)}</div></div>
+    <div class="k"><div class="l">Despesas</div><div class="n">${brl(desp)}</div></div>
+    <div class="k"><div class="l">Resultado</div><div class="n ${cls(res)}">${brl(res)}</div></div>
+    <div class="k"><div class="l">Caixa: entrou − saiu</div><div class="n ${cls(ent - sai)}">${brl(ent - sai)}</div></div></div>
+    <p class="mut" style="margin:8px 0 0">Resultado = receitas − despesas (competência). Transferências entre contas não entram.</p></div>`;
+  const M = un("Mensalidades"), S = un("Sede"), ind = M && M.indicadores, is = S && S.indicadores;
+  if (ind) h += `<div class="card"><h2>Sócios</h2><div class="grid">
+    <div class="k"><div class="l">Ativos</div><div class="n">${ind.socios}</div></div>
+    <div class="k"><div class="l">Inadimplentes</div><div class="n ${ind.inadimplentes ? "neg" : "pos"}">${ind.inadimplentes}${ind.socios ? ` <small class="mut">(${Math.round(ind.inadimplentes / ind.socios * 100)}%)</small>` : ""}</div></div>
+    <div class="k"><div class="l">Em atraso</div><div class="n ${ind.emAberto ? "neg" : ""}">${brl(ind.emAberto)}</div></div>
+    <div class="k"><div class="l">Mensalidade média</div><div class="n">${brl(ind.mensalidadeMedia)}</div></div></div>
+    <p class="mut" style="margin:8px 0 0">Posição em ${dataBR(ind.dataReferencia)}.</p></div>`;
+  const al = [];
+  if (is && is.abaixoMinimo && is.abaixoMinimo.length) al.push(`Estoque abaixo do mínimo: ${is.abaixoMinimo.map(esc).join(", ")}`);
+  if (is && is.difCaixa < -0.004) al.push(`Diferenças de caixa na Sede (quebras de caixa): ${brl(is.difCaixa)}`);
+  if (ind && ind.inadimplentes) al.push(`${ind.inadimplentes} sócio(s) inadimplente(s), ${brl(ind.emAberto)} em atraso`);
+  const E = un("Eventos"); if (E && E.indicadores && E.indicadores.eventos) E.indicadores.eventos.filter(e => e.data && e.data.startsWith(String(ano)) && e.resultado < -0.004).forEach(e => al.push(`Evento com prejuízo: ${esc(e.nome)} (${brl(e.resultado)})`));
+  if (al.length) h += `<div class="card alert"><h2>Pontos de atenção</h2><ul>${al.map(a => `<li>${a}</li>`).join("")}</ul></div>`;
+  return h;
+}
+
+function vMeses() {
+  const ud = UN.filter(un), ser = comps(ano).map((c, i) => { const r = ud.map(u => serie(u, ano)[i]); return { c, i, rec: soma(r, x => x.rec), desp: soma(r, x => x.desp), liq: soma(r, x => x.ent - x.sai) }; });
+  const ab = soma(ud, u => (un(u).saldoAbertura || {})[ano] || 0), trans = soma(ud, u => 0);
+  let ac = ab; ser.forEach(s => { const r = ud.map(u => serie(u, ano)[s.i]); ac += soma(r, x => x.entT - x.saiT); s.ac = ac; });
+  void trans;
+  return `<div class="card"><h2>Receitas × despesas · ${ano}</h2>${grafico(MESES, ser.map(s => s.rec), ser.map(s => s.desp))}</div>
+  <div class="card"><h2>Mês a mês</h2><table><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Caixa final</th></tr>
+  ${ser.map(s => `<tr><td>${MESES[s.i]}</td><td>${brl(s.rec)}</td><td>${brl(s.desp)}</td><td class="${cls(s.ac)}">${brl(s.ac)}</td></tr>`).join("")}
+  <tr class="t"><td>Ano</td><td>${brl(soma(ser, s => s.rec))}</td><td>${brl(soma(ser, s => s.desp))}</td><td>${brl(ac)}</td></tr></table>
+  <p class="mut" style="margin:8px 0 0">Saldo de abertura do ano: ${brl(ab)}.</p></div>`;
+}
+
+function vUnidade() {
+  const ud = UN.filter(un); if (!ud.includes(uSel)) uSel = ud[0];
+  const r = un(uSel), s = serie(uSel, ano), cs = comps(ano);
+  const lin = campo => { const cats = [...new Set(cs.flatMap(c => Object.keys(mesDe(uSel, c)[campo] || {})))]; return cats.map(k => [k, soma(cs, c => (mesDe(uSel, c)[campo] || {})[k])]).filter(x => Math.abs(x[1]) > 0.004).sort((a, b) => b[1] - a[1]); };
+  const R = lin("dreR"), Dp = lin("dreD"), rec = soma(R, x => x[1]), desp = soma(Dp, x => x[1]);
+  const tb = (t, l, tot) => `<table><tr><th>${t}</th><th>${ano}</th></tr>${l.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${brl(v)}</td></tr>`).join("") || `<tr><td colspan="2" class="mut">Sem lançamentos</td></tr>`}<tr class="t"><td>Total</td><td>${brl(tot)}</td></tr></table>`;
+  let h = `<div class="seg">${ud.map(u => `<button data-u="${u}" class="${u === uSel ? "on" : ""}">${u}</button>`).join("")}</div>`;
+  h += `<div class="card"><h2>${esc(r.conta || uSel)}</h2><div class="grid"><div class="k"><div class="l">Caixa ${sufixoAte(ano)}</div><div class="n ${cls(saldo(uSel, ano))}">${brl(saldo(uSel, ano))}</div></div><div class="k"><div class="l">Resultado ${ano}</div><div class="n ${cls(rec - desp)}">${brl(rec - desp)}</div></div></div></div>`;
+  h += `<div class="card"><h2>Receitas</h2>${tb("Categoria", R, rec)}</div><div class="card"><h2>Despesas</h2>${tb("Categoria", Dp, desp)}</div>`;
+  const b = (r.balanco || {})[ano];
+  if (b) { const ta = soma(b.ativo, x => x[1]), tp = soma(b.passivo, x => x[1]);
+    h += `<div class="card"><h2>Balanço em ${dataBR(b.ate)}</h2><table>${b.ativo.map(x => `<tr><td>${esc(x[0])}</td><td>${brl(x[1])}</td></tr>`).join("")}<tr class="t"><td>Ativo</td><td>${brl(ta)}</td></tr>
+    ${b.passivo.map(x => `<tr><td>${esc(x[0])}</td><td>${brl(x[1])}</td></tr>`).join("")}<tr class="t"><td>Passivo</td><td>${brl(tp)}</td></tr><tr class="t"><td>Patrimônio</td><td class="${cls(ta - tp)}">${brl(ta - tp)}</td></tr></table></div>`; }
+  const i = r.indicadores || {};
+  if (uSel === "Sede" && i) h += `<div class="card"><h2>Sede · indicadores</h2><div class="grid"><div class="k"><div class="l">Estoque (custo)</div><div class="n">${brl(i.estoque)}</div></div><div class="k"><div class="l">Fiados a receber</div><div class="n">${brl(i.fiados)}</div></div><div class="k"><div class="l">Quebras no ano</div><div class="n">${brl(i.quebras)}</div></div><div class="k"><div class="l">Última contagem</div><div class="n" style="font-size:16px">${dataBR(i.ultimaContagem)}</div></div></div></div>`;
+  return h;
+}
+
+function vEventos() {
+  const E = un("Eventos"); if (!E) return `<div class="card vazio"><p class="mut">Sem dados de Eventos carregados.</p></div>`;
+  const ev = ((E.indicadores || {}).eventos || []).filter(e => (e.data || "").startsWith(String(ano))).sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+  if (!ev.length) return `<div class="card vazio"><p class="mut">Nenhum evento em ${ano}.</p></div>`;
+  const tot = soma(ev, e => e.resultado);
+  return `<div class="card"><h2>${ev.length} evento(s) em ${ano}</h2><div class="grid"><div class="k"><div class="l">Receita</div><div class="n">${brl(soma(ev, e => e.receita))}</div></div><div class="k"><div class="l">Resultado</div><div class="n ${cls(tot)}">${brl(tot)}</div></div></div></div>
+  <div class="card">${ev.map(e => `<div class="ev"><div class="top"><span>${esc(e.nome)}<span class="tag">${esc(e.status || e.tipo || "")}</span></span><span class="${cls(e.resultado)}">${brl(e.resultado)}</span></div>
+  <div class="mut">${dataBR(e.data)} · receita ${brl(e.receita)} · despesa ${brl(e.despesa)}${e.publico ? ` · público ${e.publico}` : ""}</div></div>`).join("")}</div>`;
+}
+
+function vAjustes() {
+  const l = UN.map(u => `<tr><td>${u}</td><td>${un(u) ? dataBR(un(u).geradoEm) : "—"}</td></tr>`).join("");
+  return `<div class="card"><h2>Dados neste aparelho</h2><table><tr><th>Unidade</th><th>Gerado em</th></tr>${l}</table>
+  <button class="btn" data-a="carregar">Carregar arquivo</button><button class="btn s" data-a="remoto">Buscar dados publicados</button>
+  ${D ? `<button class="btn s" data-a="compartilhar">Compartilhar dados (para outro diretor)</button>` : ""}</div>
+  <div class="card"><h2>Privacidade</h2><p class="mut" style="margin:0">Este app guarda apenas totais e categorias (receitas, despesas, saldos). Nomes de sócios, telefones e lançamentos individuais <b>não</b> são lidos nem guardados. Os dados ficam só neste aparelho.</p></div>
+  ${D ? `<button class="btn s" data-a="limpar" style="color:var(--verm)">Apagar dados deste aparelho</button>` : ""}`;
+}
+
+const ABAS = [["resumo", "◉", "Resumo", vResumo], ["meses", "▥", "Meses", vMeses], ["un", "▤", "Contas", vUnidade], ["ev", "★", "Eventos", vEventos], ["aj", "⚙", "Ajustes", vAjustes]];
+function render() {
+  const anos = anosDisp(); if (!anos.includes(ano)) ano = anos[anos.length - 1];
+  $("#ano").innerHTML = anos.map(a => `<option ${a === ano ? "selected" : ""}>${a}</option>`).join("");
+  $("#nav").innerHTML = ABAS.map(([k, ic, nm]) => `<button data-t="${k}" class="${k === aba ? "on" : ""}"><b>${ic}</b>${nm}</button>`).join("");
+  const sem = !D || !UN.some(un);
+  const ult = sem ? 0 : Math.max(...UN.filter(un).map(u => +new Date(un(u).geradoEm) || 0));
+  $("#sub").textContent = sem ? "Acompanhamento da diretoria" : "Dados de " + dataBR(new Date(ult).toISOString());
+  $("#main").innerHTML = sem && aba !== "aj" ? vazio() : (ABAS.find(a => a[0] === aba)[3])();
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-t],[data-u],[data-a]"); if (!t) return;
+  if (t.dataset.t) { aba = t.dataset.t; render(); scrollTo(0, 0); }
+  else if (t.dataset.u) { uSel = t.dataset.u; render(); }
+  else if (t.dataset.a === "carregar") $("#arq").click();
+  else if (t.dataset.a === "remoto") buscarRemoto(false);
+  else if (t.dataset.a === "compartilhar") compartilhar();
+  else if (t.dataset.a === "limpar" && confirm("Apagar todos os dados deste aparelho?")) { D = null; localStorage.removeItem(KEY); render(); }
+});
+$("#ano").onchange = e => { ano = +e.target.value; render(); };
+$("#arq").onchange = e => { importar([...e.target.files]); e.target.value = ""; };
+
+render();
+buscarRemoto(true);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
