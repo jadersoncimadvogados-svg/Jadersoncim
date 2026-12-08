@@ -101,7 +101,8 @@ const SEC_DRE=[
   ['recBruta','Receita bruta (vendas e serviços)'],
   ['devolucoes','(−) Devoluções, cancelamentos, descontos incondicionais'],
   ['icmsIss','(−) ICMS / ISS líquido sobre vendas (débitos − créditos)'],
-  ['baseCredPC','Base de créditos PIS/COFINS (insumos, energia, aluguéis, frete…)']]},
+  ['baseCredPC','Base de créditos PIS/COFINS (insumos, energia, aluguéis, frete…)'],
+  ['pcApurReal','PIS/COFINS apurado REAL do mês (débitos − créditos, conforme contabilidade/guias) — se preenchido, substitui o cálculo por alíquota cheia']]},
  {t:'Custos e despesas (informar positivo)',f:[
   ['custo','(−) CMV / CPV / CSP'],['despVendas','(−) Despesas comerciais'],['despAdm','(−) Despesas administrativas'],
   ['despPessoal','(−) Pessoal e encargos'],['deprec','(−) Depreciação e amortização'],
@@ -132,14 +133,16 @@ const ALL_DRE_KEYS=SEC_DRE.flatMap(s=>s.f.map(x=>x[0])),ALL_BAL_KEYS=SEC_BAL.fla
 
 /* ---------- estado ---------- */
 function defaults(){return{
- ui:{tab:'painel',ano:2026,ate:null,mesObr:11},
+ ui:{tab:'painel',ano:2026,ate:null,mesObr:11,tri:2},
  cfg:{empresa:'Vterra',cnpj:'',apuracao:'estimativa',balancete:true,
   presIRPJ:8,presCSLL:12,irpj:15,adic:10,limAdic:20000,csll:9,pis:1.65,cofins:7.6,
   jcpIRRF:17.5,tjlp:9.13,metaEconomia:0,crescProj:0,
   pRisco:{baixo:90,medio:60,alto:30},
   ref:{cbs:8.8,ibs:17.7,reducao:0,credPct:40,icmsIssPct:null},
-  diaICMS:20,diaISS:10,saldos:{}},
- m:{},medidas:[],check:{},obrig:{}
+  diaICMS:20,diaISS:10,saldos:{},
+  plan:{cargaReal:12.8,cargaSimples:14.7,cargaSimplesPiso:12.53,economiaTri:68100,creditosMetaMes:9900,irRetidoMin:3700,irRetidoMax:5600,
+   simples:{'2025-01':11.6,'2025-02':11.3,'2025-03':11.3,'2025-04':11.3,'2025-05':11.3,'2025-06':11.6,'2025-07':11.4,'2025-08':15.2,'2025-09':16.1,'2025-10':15.3,'2025-11':12.7,'2025-12':11.2,'2026-01':11.6,'2026-02':16.1,'2026-03':15.9}}},
+ m:{},ger:{},medidas:[],check:{},obrig:{}
 }}
 let S=load();
 function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r),d=defaults();return merge(d,o)}}catch(e){console.warn(e)}return defaults()}
@@ -179,7 +182,7 @@ function calcAno(ano,opt={}){
  for(let i=0;i<12;i++){
   const ym=ymOf(ano,i),G=k=>g(ym,k),o={i,ym,filled:has(ym)};
   o.rb=G('recBruta');o.dev=G('devolucoes');o.icmsIss=G('icmsIss');
-  o.pcBruto=(o.rb-o.dev)*pPC;o.pcCredito=G('baseCredPC')*pPC;o.pcApur=o.pcBruto-o.pcCredito;
+  o.pcBruto=(o.rb-o.dev)*pPC;o.pcCredito=G('baseCredPC')*pPC;o.pcApur=o.pcBruto-o.pcCredito;if(G('pcApurReal'))o.pcApur=G('pcApurReal');
   const liq=o.pcApur-G('retPC')-credPC;o.pcPagar=Math.max(0,liq);credPC=Math.max(0,-liq);o.pcSaldoCredor=credPC;
   o.recLiq=o.rb-o.dev-o.icmsIss-o.pcApur;
   o.custo=G('custo');o.lucroBruto=o.recLiq-o.custo;
@@ -373,7 +376,7 @@ function gridInputs(secs,yms,opt={}){
 /* =====================================================================
    ABAS
    ===================================================================== */
-const TABS=[['painel','Painel'],['lanc','Lançamentos'],['balanco','Balanço'],['dre','DRE'],['fluxo','Fluxo de caixa'],['apur','Apuração fiscal'],['econ','Economia tributária'],['reforma','Reforma tributária'],['obrig','Obrigações'],['cfg','Configurações']];
+const TABS=[['painel','Painel'],['tri','Trimestre e comparativos'],['lanc','Lançamentos'],['balanco','Balanço'],['dre','DRE'],['fluxo','Fluxo de caixa'],['apur','Apuração fiscal'],['econ','Economia tributária'],['reforma','Reforma tributária'],['obrig','Obrigações'],['cfg','Configurações']];
 const R={};
 
 /* ---------- PAINEL ---------- */
@@ -443,6 +446,129 @@ function proxVenc(){
  return L.length?`<ul class="al">${L.map(it=>`<li><b>${it.d.toLocaleDateString('pt-BR')}</b> — ${esc(it.nome)} ${it.comp?`<span class="mut">(comp. ${it.comp})</span>`:''}</li>`).join('')}</ul><p class="small mut">Datas calculadas só com sábados/domingos; confira feriados e a regra da sua UF/município.</p>`:'<span class="mut">Nada nos próximos 35 dias.</span>'}
 
 /* ---------- LANÇAMENTOS ---------- */
+/* ---------- TRIMESTRE E COMPARATIVOS ---------- */
+const taxQ=b=>{b=Math.max(0,b);const c=S.cfg;return c.irpj/100*b+c.adic/100*Math.max(0,b-3*c.limAdic)+c.csll/100*b};
+function triData(q,O){O=O||calc();const ms=[0,1,2].map(k=>O[q*3+k]);
+ const qrb=ms.reduce((a,o)=>a+o.rb,0),qir=ms.reduce((a,o)=>a+o.irProv+o.csProv,0);
+ return ms.map(o=>{const irc=qrb?qir*o.rb/qrb:0,t=o.pcApur+o.icmsIss+o.tFolha+o.tOut+irc;return{...o,filled:o.filled&&o.rb>0,irc,trib:t,carga:o.rb?t/o.rb*100:NaN}})}
+const gerKeys=()=>Object.keys(S.ger||{}).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort();
+R.tri=()=>{
+ const a=S.ui.ano,q=S.ui.tri,c=S.cfg,pl=c.plan,O=calc(),ms=triData(q,O),nm=`${q+1}º trimestre/${a}`,G=S.ger||{};
+ const nf=ms.filter(o=>o.filled).length,full=nf===3,qe=ms[2];
+ const T=f=>ms.reduce((s,o)=>s+(o.filled?f(o):0),0);
+ const fech=(G.fech||{})['q'+(q+1)]||null;
+ const rbQ=T(o=>o.rb),tribQ=T(o=>o.trib),cargaQ=rbQ?tribQ/rbQ*100:NaN;
+ const eco=b=>rbQ*(b-cargaQ)/100;
+ const adQ=T(o=>o.adicoes),adCusto=nf?taxQ(qe.lrCum)-taxQ(qe.lrCum-adQ):0;
+ const MQ=ms.map((o,k)=>MES[q*3+k]);
+ const sel=`<label class="f" style="display:inline-block;max-width:240px">Trimestre<select class="t" id="selTri">${[0,1,2,3].map(i=>`<option value="${i}" ${i===q?'selected':''}>${i+1}º trimestre/${a}</option>`).join('')}</select></label>`;
+ const status=full?'<span class="pill p-g">fechado pela contabilidade</span>':nf?'<span class="pill p-a">parcial</span>':'<span class="pill p-b">sem fechamento contábil</span>';
+ let h=`<h2>Fechamento e acompanhamento — ${nm} ${status}</h2>${sel}`;
+ const R1=(l,f,o={})=>{const v=ms.map(x=>x.filled?f(x):null),t=o.tot!==undefined?o.tot:v.reduce((s,x)=>s+(x||0),0),ff=x=>o.p?`<td>${pc(x)}</td>`:cell(x);
+  return`<tr class="${o.k||''}"><td>${l}</td>${v.map(x=>x==null?'<td class="mut">–</td>':ff(x)).join('')}<td class="acc ${t<-0.5?'neg':''}">${nf?(o.p?pc(t):n0(t)):'–'}</td></tr>`};
+ const hd=`<thead><tr><th></th>${MQ.map(m=>`<th>${m}/${String(a).slice(2)}</th>`).join('')}<th class="acc">${q+1}º tri</th></tr></thead>`;
+
+ /* ---- 1. fechamento contábil ---- */
+ if(nf){
+  const aEco=eco(pl.cargaSimples),aPiso=eco(pl.cargaSimplesPiso),meta=pl.economiaTri;
+  h+=`<div class="grid g4" style="margin:10px 0">
+   <div class="kpi"><div class="l">Receita bruta do trimestre</div><div class="v">${brl(rbQ)}</div><div class="s">${ms.map((o,k)=>o.filled?MQ[k]+' '+brl(o.rb):'').filter(Boolean).join(' · ')}</div></div>
+   <div class="kpi"><div class="l">Tributos totais (todos)</div><div class="v">${brl(tribQ)}</div><div class="s">PIS/COFINS líq. + ISS/CPRB/ICMS + INSS + IRPJ/CSLL</div></div>
+   <div class="kpi ${cargaQ<=pl.cargaReal?'good':'warn'}"><div class="l">Carga sobre a receita bruta</div><div class="v">${pc(cargaQ,2)}</div><div class="s">plano: ${pc(pl.cargaReal)} · Simples (base): ${pc(pl.cargaSimples)}</div></div>
+   <div class="kpi ${aEco>=meta?'good':'warn'}"><div class="l">Economia vs. Simples (base ${pc(pl.cargaSimples,2)})</div><div class="v">${brl(aEco)}</div><div class="s">piso (${pc(pl.cargaSimplesPiso,2)}): ${brl(aPiso)} · meta do plano: ${brl(meta)}</div></div></div>`;
+  h+=`<div class="card"><h3>DRE do trimestre (visão gerencial a partir dos lançamentos)</h3><div class="tw"><table>${hd}<tbody>
+   ${R1('Receita bruta',o=>o.rb,{k:'sub'})}${R1('(−) ISS / CPRB / ICMS sobre vendas',o=>-o.icmsIss)}${R1('(−) PIS/COFINS líquido de créditos',o=>-o.pcApur)}
+   ${R1('Receita líquida (após créditos de PIS/COFINS)',o=>o.recLiq,{k:'sub'})}${R1('(−) Combustíveis, manutenção e demais custos',o=>-o.custo)}
+   ${R1('Lucro bruto',o=>o.lucroBruto,{k:'sub'})}${R1('(−) Pessoal e encargos (folha + pró-labore)',o=>-(o.despPessoal+o.despVendas))}${R1('(−) Depreciação',o=>-o.deprec)}
+   ${R1('(−) Despesas administrativas gerais',o=>-o.despAdm)}${R1('(+/−) Outras operacionais (inclui indedutíveis e multas)',o=>o.outras)}
+   ${R1('Resultado operacional',o=>o.resOper,{k:'sub'})}${R1('Resultado financeiro',o=>o.resFin)}${R1('Resultado antes de IRPJ/CSLL (LAIR)',o=>o.lair,{k:'tot'})}
+   ${R1('(+) Adições (despesas indedutíveis)',o=>o.adicoes)}${R1('(−) Exclusões',o=>-o.exclusoes)}</tbody></table></div>
+   <p class="small mut">A receita líquida aqui já deduz o PIS/COFINS <b>líquido</b> dos créditos; a DRE da contabilidade mostra os créditos dentro do custo. O LAIR é o mesmo.</p></div>`;
+  h+=`<div class="card"><h3>Tributos do trimestre e carga tributária</h3><div class="tw"><table>${hd}<tbody>
+   ${R1('PIS/COFINS (líquido de créditos)',o=>o.pcApur)}${R1('ISS + CPRB + ICMS',o=>o.icmsIss)}${R1('INSS patronal / encargos <span class="mut">(rateio estimado por mês)</span>',o=>o.tFolha)}
+   ${R1('IRPJ + CSLL <span class="mut">(trimestre rateado pela receita de cada mês)</span>',o=>o.irc)}${R1('Total de tributos',o=>o.trib,{k:'tot'})}
+   ${R1('Carga s/ receita bruta',o=>o.carga,{p:1,tot:cargaQ,k:'sub'})}${R1('Plano (carga no Lucro Real)',o=>pl.cargaReal,{p:1,tot:pl.cargaReal,k:'mut'})}
+   ${R1('Desvio vs. plano (p.p.; negativo = melhor)',o=>o.carga-pl.cargaReal,{p:1,tot:cargaQ-pl.cargaReal,k:'mut'})}</tbody></table></div></div>`;
+  if(full){const irrf=T(o=>g(o.ym,'retIRPJ'));
+   h+=`<div class="card"><h3>Apuração do IRPJ/CSLL do trimestre</h3><div class="grid g4">
+    <div class="kpi"><div class="l">Lucro real (base)</div><div class="v">${brl(qe.lrCum)}</div><div class="s">LAIR ${brl(T(o=>o.lair))} + adições ${brl(T(o=>o.adicoes))} − exclusões ${brl(T(o=>o.exclusoes))}</div></div>
+    <div class="kpi"><div class="l">IRPJ (15% + adicional 10%)</div><div class="v">${brl(qe.irYTD)}</div><div class="s">(−) IRRF aproveitado ${brl(irrf)} → <b>a pagar ${brl(qe.devIR)}</b></div></div>
+    <div class="kpi"><div class="l">CSLL (9%)</div><div class="v">${brl(qe.csYTD)}</div><div class="s"><b>a pagar ${brl(qe.devCS)}</b></div></div>
+    <div class="kpi"><div class="l">IRPJ+CSLL / lucro contábil</div><div class="v">${pc(T(o=>o.lair)?(qe.irYTD+qe.csYTD)/T(o=>o.lair)*100:NaN)}</div><div class="s">sem adições o lucro real seria ${brl(T(o=>o.lair)-T(o=>o.exclusoes))}</div></div></div>
+    <p class="small mut">Vencimento da guia: último dia útil do mês seguinte ao trimestre (3º tri → 30/10). Quota única; parcelamento em até 3 vezes exige mínimo de R$ 1.000 por quota.</p></div>`}
+  if(fech){const rows=[['Receita bruta',rbQ,fech.recBruta],['LAIR',T(o=>o.lair),fech.lair],['IRPJ (antes do IRRF)',qe.irYTD,fech.irpj],['CSLL',qe.csYTD,fech.csll],['Total de tributos (apresentação do planejamento)',tribQ,fech.tributos]].filter(r=>r[2]!=null);
+   h+=`<div class="card"><h3>Conferência com a contabilidade</h3><div class="tw"><table><thead><tr><th>Item</th><th>Programa</th><th>Contabilidade / DRE</th><th>Diferença</th><th></th></tr></thead><tbody>${rows.map(([l,x,y])=>{const d=x-y,ok=Math.abs(d)<1;return`<tr><td>${l}</td>${cell(x)}${cell(y)}${cell(d)}<td><span class="pill ${ok?'p-g':'p-r'}">${ok?'confere':'divergente'}</span></td></tr>`}).join('')}</tbody></table></div>
+   <p class="small mut">${esc(fech.fonte||'')}</p></div>`}
+  /* balanço do trimestre */
+  const b0=bal(ymOf(a,q*3-1)),b1=bal(ymOf(a,q*3+2));
+  if(b0&&b1){const rows=[];for(const sec of SEC_BAL){const ls=sec.f.filter(([k])=>(+b0.r[k]||0)||(+b1.r[k]||0));if(!ls.length)continue;rows.push(`<tr class="sec"><td colspan="5">${sec.t}</td></tr>`);
+    for(const [k,l] of ls){const x=+b0.r[k]||0,y=+b1.r[k]||0;rows.push(`<tr><td>${l}</td>${cell(x)}${cell(y)}${cell(y-x)}<td>${x?pc((y-x)/Math.abs(x)*100,0):'–'}</td></tr>`)}}
+   h+=`<div class="card"><h3>Balanço: ${MES[q*3-1]||'dez'} → ${MES[q*3+2]}</h3><div class="tw"><table><thead><tr><th>Conta</th><th>Início</th><th>Fim</th><th>Variação</th><th>%</th></tr></thead><tbody>${rows.join('')}
+   <tr class="tot"><td>Ativo total</td>${cell(b0.at)}${cell(b1.at)}${cell(b1.at-b0.at)}<td></td></tr></tbody></table></div></div>`}
+ }else h+=`<div class="note w">O ${nm} ainda não foi fechado pela contabilidade (sem balancete/DRE lançados). Abaixo, só o acompanhamento gerencial.</div>`;
+
+ /* ---- 2. acompanhamento gerencial (meses sem fechamento) ---- */
+ const gk=gerKeys().filter(k=>+k.slice(5)-1>=q*3&&+k.slice(5)-1<q*3+3&&k.startsWith(a)&&!O[+k.slice(5)-1].filled);
+ if(gk.length||!full){
+  const lastQ=[3,2,1,0].find(i=>triData(i,O).every(o=>o.filled)),cr=lastQ!=null?triData(lastQ,O):null;
+  const crQ=cr?cr.reduce((s,o)=>s+o.trib,0)/cr.reduce((s,o)=>s+o.rb,0)*100:null;
+  const known=ms.filter(o=>o.filled).map(o=>o.rb).concat(gk.map(k=>+G[k].fat||0));
+  const rec=known.length?known.reduce((s,x)=>s+x,0)/known.length*3:0;
+  h+=`<div class="card"><h3>Acompanhamento gerencial — meses ainda sem fechamento contábil</h3>`;
+  if(gk.length)h+=`<div class="tw"><table><thead><tr><th>Mês</th><th>Faturamento emitido</th><th>PIS/COFINS (guias)</th><th>% PIS/COFINS</th><th>Observação</th></tr></thead><tbody>${gk.map(k=>{const x=G[k];return`<tr><td>${MES[+k.slice(5)-1]}/${k.slice(2,4)}</td>${cell(+x.fat||0)}${x.pc?cell(x.pc):'<td class="mut">–</td>'}<td>${x.pc&&x.fat?pc(x.pc/x.fat*100):'–'}</td><td style="white-space:normal;text-align:left">${esc(x.obs||'')}</td></tr>`}).join('')}</tbody></table></div>`;
+  if(rec&&crQ!=null&&!full){const tp=rec*crQ/100;
+   h+=`<div class="note w"><b>Projeção linear (estimativa, não é apuração):</b> receita do trimestre ≈ ${brl(rec)} (média dos meses conhecidos × 3). Com a carga do último trimestre fechado (${pc(crQ,2)}), tributos ≈ ${brl(tp)}; economia vs. Simples (${pc(pl.cargaSimples,2)}) ≈ ${brl(rec*(pl.cargaSimples-crQ)/100)}; vs. piso (${pc(pl.cargaSimplesPiso,2)}) ≈ ${brl(rec*(pl.cargaSimplesPiso-crQ)/100)}. A carga real depende do lucro do trimestre e do mix serviço × locação — <b>faturamento emitido ≠ receita contábil</b>.</div>`}
+  h+=`<p class="small mut">Para fechar o trimestre no programa: lance o DRE e o balanço mensais na aba Lançamentos/Balanço assim que a contabilidade entregar.</p></div>`}
+
+ /* ---- 3. comparativo mensal ---- */
+ const all=[];for(let i=0;i<4;i++)all.push(...triData(i,O));
+ const cols=all.map((o,i)=>({o,i,ym:o.ym,fat:o.filled?o.rb:(G[o.ym]?+G[o.ym].fat||0:null),ger:!o.filled&&!!G[o.ym]})).filter(x=>x.o.filled||x.ger);
+ if(cols.length){
+  const Rm=(l,f,op={})=>{let prev=null;return`<tr class="${op.k||''}"><td>${l}</td>${cols.map(x=>{const v=f(x,prev);prev=op.keep?v:prev;return v==null||(typeof v==='number'&&!isFinite(v))?'<td class="mut">–</td>':op.p?`<td>${pc(v,op.d??1)}</td>`:cell(v)}).join('')}</tr>`};
+  const mm=cols.map((x,j)=>j&&cols[j-1].fat?(x.fat/cols[j-1].fat-1)*100:null);
+  h+=`<div class="card"><h3>Comparativo mensal ${a}</h3><div class="tw"><table><thead><tr><th></th>${cols.map(x=>`<th>${MES[x.i]}/${String(a).slice(2)}${x.ger?'*':''}</th>`).join('')}</tr></thead><tbody>
+   ${Rm('Receita bruta (contábil) / faturamento emitido*',x=>x.fat,{k:'sub'})}
+   <tr class="mut"><td>Variação sobre o mês anterior</td>${mm.map(v=>v==null?'<td class="mut">–</td>':`<td class="${v<0?'neg':''}">${pc(v,0)}</td>`).join('')}</tr>
+   ${Rm('Receita líquida',x=>x.o.filled?x.o.recLiq:null)}${Rm('Lucro bruto',x=>x.o.filled?x.o.lucroBruto:null)}${Rm('Resultado operacional',x=>x.o.filled?x.o.resOper:null)}${Rm('LAIR',x=>x.o.filled?x.o.lair:null,{k:'sub'})}
+   ${Rm('Adições (indedutíveis)',x=>x.o.filled?x.o.adicoes:null)}${Rm('Depreciação',x=>x.o.filled?x.o.deprec:null)}
+   ${Rm('PIS/COFINS líquido',x=>x.o.filled?x.o.pcApur:(G[x.ym]&&G[x.ym].pc)||null)}${Rm('PIS/COFINS % da receita',x=>x.o.filled?(x.o.rb?x.o.pcApur/x.o.rb*100:null):(G[x.ym]&&G[x.ym].pc&&x.fat?G[x.ym].pc/x.fat*100:null),{p:1,d:2})}
+   ${Rm('Tributos totais (todos)',x=>x.o.filled?x.o.trib:null,{k:'sub'})}${Rm('Carga s/ receita bruta',x=>x.o.filled?x.o.carga:null,{p:1,d:2,k:'tot'})}
+   ${Rm('Plano',()=>pl.cargaReal,{p:1,k:'mut'})}${Rm('Desvio vs. plano (p.p.)',x=>x.o.filled?x.o.carga-pl.cargaReal:null,{p:1,k:'mut'})}
+   </tbody></table></div><p class="small mut">* faturamento emitido (relatório de faturas), ainda sem fechamento contábil. IRPJ/CSLL do trimestre rateados pela receita; INSS patronal por rateio estimado — <b>a carga mensal é aproximação</b>; a carga trimestral é a que fecha com a contabilidade.</p></div>`;
+  const lab=[],sS=[],sR=[],sP=[];for(let y=a-1;y<=a;y++)for(let m=0;m<12;m++){const ym=`${y}-${pad(m+1)}`;lab.push(MES[m]+'/'+String(y).slice(2));sS.push(pl.simples[ym]??null);
+   const o=y===a?all[m]:null;sR.push(o&&o.filled?+o.carga.toFixed(2):null);sP.push(y===a&&m>=6?pl.cargaReal:null)}
+  h+=`<div class="card">${chart({title:'Carga tributária mensal: Simples (DAS ÷ receita) × Lucro Real (todos os tributos) × plano',labels:lab,pct:true,w:900,h:280,series:[
+   {name:'Simples Nacional (recibos PGDAS-D)',kind:'line',color:'#b42318',data:sS},{name:'Lucro Real (apuração do programa)',kind:'line',color:'#0f6b5c',data:sR},{name:'Plano (Lucro Real)',kind:'line',color:'#1d4e89',dash:true,data:sP}]})}
+   <p class="small mut">Meses sem recibos de PGDAS-D (abr–jun/2026) ficam em branco. Simples: carga mensal histórica extraída do material do planejamento.</p></div>`}
+
+ /* ---- 4. planejado x realizado ---- */
+ if(nf){
+  const ad=adQ,credQ=ms.reduce((s,o)=>s+((G[o.ym]||{}).credPC||0),0),irrf=T(o=>g(o.ym,'retIRPJ'));
+  const P=(l,pv,rv,ok,leit)=>`<tr><td>${l}</td><td>${pv}</td><td>${rv}</td><td style="white-space:normal;text-align:left"><span class="pill ${ok===true?'p-g':ok===false?'p-r':'p-a'}">${ok===true?'atingido':ok===false?'não atingido':'parcial'}</span> ${leit}</td></tr>`;
+  h+=`<div class="card"><h3>Planejado × realizado — ${nm}</h3><div class="tw"><table><thead><tr><th>Indicador</th><th>Planejado</th><th>Realizado</th><th style="text-align:left">Leitura</th></tr></thead><tbody>
+   ${P('Carga tributária s/ receita',pc(pl.cargaReal),pc(cargaQ,2),cargaQ<=pl.cargaReal,'carga '+(cargaQ<=pl.cargaReal?'abaixo':'acima')+' do previsto em '+Math.abs(cargaQ-pl.cargaReal).toLocaleString('pt-BR',{maximumFractionDigits:2})+' p.p.')}
+   ${P('Economia no trimestre (base Simples '+pc(pl.cargaSimples,2)+')',brl(pl.economiaTri),brl(eco(pl.cargaSimples)),eco(pl.cargaSimples)>=pl.economiaTri,'depende da base: no piso ('+pc(pl.cargaSimplesPiso,2)+') é '+brl(eco(pl.cargaSimplesPiso))+(eco(pl.cargaSimplesPiso)>=pl.economiaTri?' — ainda acima da meta':' — <b>abaixo da meta</b>'))}
+   ${P('Despesas indedutíveis (meta: zerar)','R$ 0',brl(ad),ad<=0,'custo estimado em IRPJ+CSLL: <b>'+brl(adCusto)+'</b> no trimestre (cálculo marginal pela tabela progressiva, adicional incluso)')}
+   ${P('Créditos de PIS/COFINS no trimestre','+'+brl(pl.creditosMetaMes)+'/mês vs. diagnóstico',credQ?brl(credQ):'–',credQ?null:undefined,credQ?'subida de '+brl(((G[ms[2].ym]||{}).credPC||0)-((G[ms[0].ym]||{}).credPC||0))+'/mês do 1º ao 3º mês — abaixo do +'+brl(pl.creditosMetaMes)+' previsto':'lance os créditos mensais em S.ger')}
+   ${P('IRRF de aplicações aproveitado',brl(pl.irRetidoMin)+' a '+brl(pl.irRetidoMax),brl(irrf),irrf>=pl.irRetidoMin,'abatido do IRPJ a pagar')}
+   </tbody></table></div>
+   <h3 style="margin-top:14px">Sensibilidade da economia à linha de base do Simples</h3><div class="tw"><table><thead><tr><th>Base de comparação (carga do Simples)</th><th>Economia no trimestre</th><th>Anualizada (×4)</th></tr></thead><tbody>
+   ${[[11.3,'Meses “normais” de 2025'],[pl.cargaSimplesPiso,'Média de 2025 (piso do deck)'],[14.08,'3º tri/2025 (mesmo trimestre do ano anterior)'],[pl.cargaSimples,'Jan–mar/2026 (base do deck)'],[16.1,'Pior mês da última faixa']].map(([b,l])=>`<tr><td>${pc(b,2)} — ${l}</td>${cell(eco(b))}${cell(eco(b)*4)}</tr>`).join('')}</tbody></table></div></div>`}
+
+ /* ---- 5. pontos críticos ---- */
+ h+=`<div class="card"><h3>Leitura crítica — pontos de atenção</h3><ul class="al">
+  <li><b>A “economia” é contrafactual, não um número medido.</b> Ela é (carga do Simples − carga do Real) × receita. Trocando a base entre ${pc(11.3,1)} e ${pc(16.1,1)} a economia vai de ${brl(eco(11.3))} a ${brl(eco(16.1))} no trimestre. Apresente sempre como intervalo.</li>
+  <li><b>Comparação não é “maçã com maçã”:</b> o DAS não cobria CPP do Anexo IV nem ISS fora da guia; o Real inclui INSS patronal. A distorção joga contra o Real (conservador), mas a receita do Simples deve ser a <i>mesma</i> do mês comparado — confira se o faturamento do PGDAS-D e o da contabilidade usam o mesmo critério (caixa × competência).</li>
+  ${nf?`<li><b>Indedutíveis custam menos do que o material diz.</b> O deck usa 34% sobre todas as adições (R$ 13,5 mil no 3º tri). Pela tabela, o custo marginal é ${brl(adCusto)}, porque só parte da adição cai na faixa do adicional (10%). O problema real continua: adições de ${brl(T(o=>o.adicoes))} são ${pc(qe.lrCum?T(o=>o.adicoes)/qe.lrCum*100:NaN,0)} da base tributável.</li>`:''}
+  <li><b>Pagamentos fora da folha têm custo muito maior que IRPJ/CSLL</b> (INSS, FGTS, reflexos trabalhistas e risco de reclamatória) — não estão medidos aqui.</li>
+  <li><b>Os documentos de abril não conversam entre si.</b> A simulação de abril projetava Real ≈ só ISS (carga ~3%, prejuízo fiscal zerando IRPJ/CSLL/PIS/COFINS) com receita 2025 de R$ 631 mil; o planejamento falava em 12,8% de carga; o deck do 3º tri mostra receita de R$ 983 mil <i>só no 3º tri/2025</i> (maior que o ano inteiro do estudo) e carga realizada de ${nf?pc(cargaQ,1):'~10%'}. As premissas de abril precisam ser reconciliadas, não só celebradas — qual base de receita está certa?</li>
+
+  <li><b>Qualidade do balanço (30/09):</b> fornecedores R$ 2,3 mi com saldos idênticos desde antes de junho (vários acima de R$ 100 mil), adiantamentos de clientes R$ 468 mil (receita pode estar sendo diferida) e “obrigações com permutantes” de R$ 1 mi contra imóvel de R$ 1 mi em estoques. São pontos para a contabilidade explicar antes de qualquer decisão de 2027.</li>
+  <li><b>Depreciação de R$ 567 mil no trimestre</b> (~19% a.a. sobre o custo) sustenta o lucro baixo. Não verifiquei as taxas fiscais por bem nem se houve ajuste no LALUR; se a taxa contábil exceder a fiscal, a diferença é adição.</li>
+  <li><b>Regime de 2027:</b> falta a simulação Real × Presumido. Estimativa grosseira (presunção de 32%, a confirmar): o Presumido tende a custar bem mais em IRPJ/CSLL do que o Real, que paga base pequena — mas o PIS/COFINS cumulativo seria menor. Só vale decisão com simulação feita.</li>
+ </ul></div>`;
+ return h};
+
 R.lanc=()=>{const a=S.ui.ano,yms=Array.from({length:12},(_,i)=>ymOf(a,i));
  return`<h2>Lançamentos mensais — ${a}</h2>
  <div class="note">Digite ou <b>cole direto do Excel</b> (clique numa célula e use Ctrl+V; blocos com várias linhas/colunas são aceitos). Valores em R$; custos e despesas em <b>positivo</b>. Use os números <b>fechados pela contabilidade</b> — este programa acompanha, não substitui a escrituração.</div>
@@ -725,6 +851,7 @@ document.addEventListener('change',e=>{
  const t=e.target;
  if(t.id==='selAno'){S.ui.ano=+t.value;S.ui.ate=null;save();return render()}
  if(t.id==='selAte'){S.ui.ate=t.value==='auto'?null:+t.value;save();return render()}
+ if(t.id==='selTri'){S.ui.tri=+t.value;save();return render()}
  if(t.id==='selObr'){S.ui.mesObr=+t.value;save();return render()}
  if(t.id==='fileImp'){const f=t.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!o.cfg||!o.m)throw new Error('arquivo não parece um backup deste programa');S=merge(defaults(),o);save();toast('Backup restaurado');render()}catch(er){alert('Falha ao restaurar: '+er.message)}};r.readAsText(f);return}
  if(t.dataset.f){const ym=t.dataset.ym,v=parseNum(t.value);(S.m[ym]=S.m[ym]||{})[t.dataset.f]=v;save();return later()}
