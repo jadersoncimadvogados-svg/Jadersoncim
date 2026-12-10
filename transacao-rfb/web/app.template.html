@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Transação tributária individual — RFB</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--b:#1f3a5f;--g:#eef2f7;--r:#b3261e;--y:#8a6100;--ok:#1b6e3c}
+*{box-sizing:border-box}body{font:14px/1.45 system-ui,Segoe UI,Arial;margin:0;color:#1b1b1b;background:#fff}
+header{background:var(--b);color:#fff;padding:12px 20px}header h1{margin:0;font-size:18px}header small{opacity:.8}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 20px;background:var(--g);position:sticky;top:0;z-index:5}
+nav button{border:1px solid #c5cfdb;background:#fff;padding:6px 12px;border-radius:6px;cursor:pointer}
+nav button.on{background:var(--b);color:#fff}main{padding:16px 20px;max-width:1200px;margin:auto}
+section{display:none}section.on{display:block}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}th,td{border:1px solid #cfd6df;padding:4px 7px;text-align:left;vertical-align:top}
+th{background:var(--g)}td.n{text-align:right;white-space:nowrap}
+textarea{width:100%;height:420px;font:12px/1.3 ui-monospace,Consolas,monospace}
+.btn{background:var(--b);color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;margin:2px}.btn.s{background:#fff;color:var(--b);border:1px solid var(--b)}
+.tag{padding:1px 7px;border-radius:9px;font-size:12px;font-weight:600}
+.BLOQUEIO{background:#fde7e5;color:var(--r)}.ALERTA{background:#fff3d6;color:var(--y)}.OK{background:#e0f3e8;color:var(--ok)}.INFO{background:#e6edf7;color:var(--b)}
+.box{border:1px solid #cfd6df;border-radius:8px;padding:10px 14px;margin:10px 0}.box.bad{border-color:var(--r);background:#fff6f5}.box.good{border-color:var(--ok);background:#f3fbf6}
+.warn{background:#fff3d6;border-left:4px solid var(--y);padding:8px 12px;margin:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}.kpi{background:var(--g);border-radius:8px;padding:8px 12px}.kpi b{display:block;font-size:17px}
+canvas{width:100%;height:260px;border:1px solid #cfd6df;border-radius:8px}
+.doc{font-family:"Times New Roman",serif;font-size:14px;line-height:1.5;max-width:800px;margin:auto}.doc p{text-align:justify;text-indent:1.25cm}.doc h3{font-size:14px;margin:16px 0 4px}
+.ph{background:#ffe08a;font-weight:700}
+@media print{header,nav,.noprint{display:none!important}main{padding:0}section{display:none!important}section.printme{display:block!important}}
+</style></head><body>
+<header><h1>Transação tributária individual — Receita Federal</h1><small>Prepara o pacote. <b>Não protocola</b>: o protocolo é manual (gov.br / e-CAC). Parâmetros v<span id="pv"></span></small></header>
+<nav id="nav"></nav>
+<main>
+<section id="s-caso"><h2>Caso</h2>
+<p class="noprint">Edite o JSON (dados do cliente) ou importe um arquivo. O exemplo é <b>fictício</b>. Os dados ficam só neste navegador (LGPD): nada é enviado para fora.</p>
+<div class="noprint"><button class="btn" onclick="exemplo()">Carregar exemplo</button><button class="btn s" onclick="document.getElementById('f').click()">Importar .json</button><button class="btn s" onclick="baixar('caso.json',JSON.stringify(lerCaso(),null,2),'application/json')">Exportar .json</button><button class="btn" onclick="calcular()">Calcular</button><input id="f" type="file" accept=".json" hidden></div>
+<div id="erro" class="warn" style="display:none"></div>
+<textarea id="json" spellcheck="false"></textarea></section>
+<section id="s-resumo"><h2>Resumo e gate</h2><div id="resumo"></div></section>
+<section id="s-triagem"><h2>Triagem de elegibilidade</h2><div id="triagem"></div></section>
+<section id="s-cenarios"><h2>Desconto, PF/BCN e cenários</h2><div id="cenarios"></div></section>
+<section id="s-fluxo"><h2>Fluxo de caixa projetado</h2><div id="fluxo"></div></section>
+<section id="s-capag"><h2>Capag-p (simulação)</h2><div id="capag"></div></section>
+<section id="s-agenda"><h2>Agenda dupla</h2><div id="agenda"></div></section>
+<section id="s-check"><h2>Checklist documental</h2><div id="check"></div></section>
+<section id="s-prop"><h2>Proposta</h2><div class="noprint"><button class="btn" onclick="imprimir('s-prop')">Imprimir / salvar PDF</button></div><div id="prop" class="doc"></div></section>
+<section id="s-decl"><h2>Declarações</h2><div class="noprint"><button class="btn" onclick="imprimir('s-decl')">Imprimir / salvar PDF</button></div><div id="decl" class="doc"></div></section>
+<section id="s-roteiro"><h2>Roteiro de protocolo (manual)</h2><div id="roteiro"></div></section>
+<section id="s-conf"><h2>Parâmetros</h2><div id="conf"></div></section>
+</main>
+<script>
+const PARAMS=__PARAMS__;
+const EXEMPLO=__EXEMPLO__;
+const P=PARAMS;
+const $=id=>document.getElementById(id);
+const r2=v=>Math.round((v+Number.EPSILON)*100)/100;
+const brl=v=>(v<0?"-":"")+"R$ "+Math.abs(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=(v,c=2)=>(v*100).toFixed(c).replace(".",",")+"%";
+const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const D=s=>s?new Date(s+"T00:00:00Z"):null;
+const fd=d=>d?String(d.getUTCDate()).padStart(2,"0")+"/"+String(d.getUTCMonth()+1).padStart(2,"0")+"/"+d.getUTCFullYear():"—";
+const iso=d=>d.toISOString().slice(0,10);
+const addDias=(d,n)=>new Date(d.getTime()+n*864e5);
+const proxUtil=d=>{while([0,6].includes(d.getUTCDay()))d=addDias(d,1);return d};
+const prazoDias=(d,n)=>proxUtil(addDias(d,n));
+const ym=s=>s.split("-").map(Number);
+const addMeses=(y,m,n)=>{const t=y*12+(m-1)+n;return[Math.floor(t/12),t%12+1]};
+const mesesEntre=(a,b)=>(b[0]-a[0])*12+(b[1]-a[1]);
+const sum=(a,f=x=>x)=>a.reduce((s,x)=>s+f(x),0);
+const OK="OK",BLOQ="BLOQUEIO",ALERTA="ALERTA",INFO="INFO";
+const SIT_II=["recuperacao_judicial","recuperacao_extrajudicial","falencia","liquidacao","intervencao"];
+const ENTES=["autarquia","fundacao","empresa_publica_federal","estado","df","municipio"];
+const vd=d=>d.principal+d.multa+d.juros+d.encargos;
+const total=c=>sum(c.debitos,vd);
+const art8=c=>P.tipos_art8.includes(c.contribuinte.tipo);
+function modalidade(c){const t=total(c),x=c.contribuinte;
+ if(SIT_II.includes(x.situacao))return["individual","Portaria 555, art. 29, II (recuperação/falência/liquidação/intervenção: qualquer valor)"];
+ if(ENTES.includes(x.ente_publico))return["individual","Portaria 555, art. 29, III e IV"];
+ if(t>=P.faixas.simplificada_ate)return["individual","Portaria 555, arts. 29, I, e 32 (R$ 10 milhões ou mais)"];
+ if(t>=P.faixas.adesao_ate)return["simplificada","Portaria 555, arts. 29, § 1º, e 36 (R$ 1 milhão a menos de R$ 10 milhões)"];
+ return["adesao","Portaria 555, art. 29, § 2º (abaixo de R$ 1 milhão: só adesão a edital; proposta individual é indeferida)"]}
+function prazoMax(c){const pm=P.prazo_max_meses;
+ if(c.debitos.some(d=>d.previdenciario))return[pm.previdenciario,"contribuição previdenciária (CF art. 195; Portaria 555, art. 16)"];
+ if(art8(c))return[pm.art8,"art. 8º (Portaria 555, arts. 8º e 15)"];return[pm.padrao,"regra geral (Portaria 555, art. 15)"]}
+const teto=c=>P.teto_desconto_pct[art8(c)?"art8":"padrao"];
+function contumaz(c){const d=c.devedor_contumaz||{},k=P.contumaz,ir=d.irregular_fora_contencioso||0,at=d.ativo_total||0;
+ return[ir>=k.valor_minimo&&at>0&&ir>k.pct_ativo*at,(d.periodos_consecutivos||0)>=k.periodos_consecutivos||(d.periodos_alternados_12m||0)>=k.periodos_alternados,!d.justificativa_objetiva]}
+function refData(c){return D((c.proposta||{}).data_protocolo_prevista)||new Date(new Date().toISOString().slice(0,10)+"T00:00:00Z")}
+function triar(c){const x=c.contribuinte,pr=c.proposta||{},ref=refData(c),R=[],add=(id,titulo,status,detalhe,base)=>R.push({id,titulo,status,detalhe,base});
+ const tot=total(c),[mod,bm]=modalidade(c);
+ const fora=c.debitos.filter(d=>!(d.contencioso_ativo&&d.exigibilidade_suspensa)).map(d=>d.processo);
+ if(fora.length)add("contencioso","Débito em contencioso administrativo com exigibilidade suspensa",BLOQ,"Fora do contencioso: "+fora.join(", ")+". Esses débitos seguem para a PGFN (Portaria PGFN 6.757/2022), não para a RFB.","Portaria 555, art. 1º, parágrafo único");
+ else add("contencioso","Débito em contencioso administrativo com exigibilidade suspensa",OK,c.debitos.length+" processo(s) em impugnação/manifestação/recurso.","Portaria 555, art. 1º; CTN, art. 151, III");
+ if(c.todos_debitos_elegiveis_listados===false)add("parcial","Transação parcial",ALERTA,"Nem todos os débitos elegíveis foram listados: só a critério da RFB; não presumir aceitação.","Portaria 555, art. 9º, I (red. Portaria 767/2026)");
+ add("faixa","Faixa de valor e modalidade",mod==="adesao"?BLOQ:OK,`Total em contencioso listado: ${brl(tot)} → modalidade: ${mod.toUpperCase()}. `+(mod==="adesao"?"Proposta individual será INDEFERIDA; só adesão a edital.":""),bm+". Valor medido sobre os débitos efetivamente listados (art. 29, § 3º).");
+ add("dte","Adesão ao Domicílio Tributário Eletrônico (DTE)",x.dte_ativo?OK:BLOQ,x.dte_ativo?"DTE ativo.":"Sem DTE. Optar pelo DTE antes de protocolar e mantê-lo durante toda a transação.","Portaria 555, art. 5º, XI");
+ const resc=D(x.rescisao_anterior);
+ if(resc&&!x.rescisao_anterior_por_falencia_liquidacao){const meses=(ref.getUTCFullYear()-resc.getUTCFullYear())*12+ref.getUTCMonth()-resc.getUTCMonth()-(ref.getUTCDate()<resc.getUTCDate()?1:0);
+  add("rescisao","Sem transação rescindida nos últimos 2 anos",meses<P.rescisao_quarentena_meses?BLOQ:OK,meses<P.rescisao_quarentena_meses?`Rescisão em ${fd(resc)} (${meses} meses antes do protocolo previsto).`:`Rescisão em ${fd(resc)}: quarentena cumprida.`,"Portaria 555, art. 18; Lei 13.988, art. 4º, § 4º")}
+ else add("rescisao","Sem transação rescindida nos últimos 2 anos",OK,"Sem rescisão anterior informada.","Portaria 555, art. 18");
+ add("regularidade","Regularidade fiscal com RFB e PGFN",x.regularidade_rfb_pgfn?OK:BLOQ,x.regularidade_rfb_pgfn?"Regular.":"Há irregularidade fora do contencioso. Regularizar ou parcelar antes; débitos novos devem ser regularizados em 90 dias.","Portaria 555, art. 5º, XV");
+ const [sb,rei,inj]=contumaz(c),n=[sb,rei,inj].filter(Boolean).length;
+ add("contumaz","Não ser devedor contumaz",n===3?BLOQ:n===2?ALERTA:OK,`Substancial: ${sb?"SIM":"não"}; reiterada: ${rei?"SIM":"não"}; injustificada: ${inj?"SIM":"não"}. Débito com exigibilidade suspensa não conta como irregular (art. 11, §§ 3º e 9º) — informar só o que está FORA do contencioso.`,"LC 225/2026, arts. 11 a 16; Portaria 555, art. 15, V; Lei 13.988, art. 5º");
+ const pen=c.debitos.filter(d=>d.multa_penal).map(d=>d.processo);
+ if(pen.length)add("multa_penal","Multa de natureza penal",INFO,"Não pode ser reduzida; excluída da base de desconto: "+pen.join(", "),"Lei 13.988, art. 5º, I");
+ if(c.debitos.some(d=>d.simples))add("simples","Débito do Simples Nacional",ALERTA,"Transacionável (LC 174/2020, art. 2º), mas a Portaria 555 não traz regra específica: confirmar tratamento com a RFB.","LC 174/2020, art. 2º");
+ const [pmax,pb]=prazoMax(c);add("prazo_max","Prazo máximo de parcelamento",INFO,pmax+" meses — "+pb+".","Portaria 555, arts. 8º, 15 e 16");
+ if(pr.prazo_meses&&pr.prazo_meses>pmax)add("prazo_pedido","Prazo proposto dentro do teto",BLOQ,`Prazo proposto ${pr.prazo_meses} > máximo ${pmax} meses.`,"Portaria 555, arts. 15 e 16");
+ add("teto_desc","Teto de desconto",INFO,`${(teto(c)*100).toFixed(0)}% do total transacionado; apenas sobre multa, juros e encargos; nunca sobre o principal; só para classe C/D.`,"Portaria 555, arts. 8º e 15; Lei 13.988, art. 11");
+ const classe=(c.capag||{}).classe,irrec=SIT_II.includes(x.situacao);
+ if(!classe&&!irrec)add("classe","Classe oficial da Capag informada",BLOQ,"Informe a classe (A–D) do Regularize > Sistema de Negociações > Capacidade de Pagamento.","Portaria PGFN 6.757, arts. 19 a 26; Portaria 555, art. 19");
+ else if(irrec)add("classe","Classe da Capag",INFO,"Irrecuperável por definição (art. 25 da Portaria PGFN 6.757), independentemente da Capag.","Portaria PGFN 6.757, art. 25");
+ else if(["A","B"].includes(classe))add("classe","Classe da Capag",ALERTA,`Classe ${classe}: paga em até 60 meses SEM DESCONTO. A transação só dá prazo; avalie se compensa confessar e desistir da tese.`,"Lei 13.988, art. 11, I; Portaria 555, art. 7º, III");
+ else add("classe","Classe da Capag",OK,`Classe ${classe}: desconto/prazo ampliado possível, dentro dos tetos.`,"Portaria 555, art. 7º, III");
+ const pf=c.pf_bcn||{};
+ if(pr.usar_pf_bcn||pf.usar){
+  if(pf.mudanca_controle&&pf.mudanca_ramo)add("pfbcn_mudanca","PF/BCN: mudança de controle e de ramo",BLOQ,"Mudança de controle e de ramo, cumuladas, impedem o uso.","Portaria 555, arts. 20 a 26");
+  if(pf.sucessora)add("pfbcn_sucessora","PF/BCN: sucessora",BLOQ,"Sucessora por incorporação, fusão ou cisão não usa saldo da sucedida.","Portaria 555, arts. 20 a 26");
+  if(x.regime!=="lucro_real"&&!(pf.cedidos||[]).length)add("pfbcn_regime","PF/BCN: empresa fora do lucro real",BLOQ,"Fora do lucro real na data da transação só usa saldo cedido por empresa do grupo no lucro real.","Portaria 555, arts. 20 a 26");
+  add("pfbcn_excepcional","PF/BCN é hipótese excepcional",ALERTA,"A RFB só admite PF/BCN a critério, em caso excepcional; limite de 70% do saldo após descontos. Risco de glosa por 5 anos (pagamento à vista em 30 dias, sob pena de rescisão).","Portaria 555, arts. 7º, parágrafo único, e 20 a 23");
+  const ano=ref.getUTCFullYear()-1;
+  (pf.cedidos||[]).forEach(ce=>{const v=D(ce.data_vinculo),m=[];if(!ce.anuencia)m.push("sem anuência expressa do cedente");
+   if(!v||v>D(ano+"-12-31"))m.push(`vínculo societário (${fd(v)}) não é anterior a 31/12/${ano}`);if(ce.lucro_real===false)m.push("cedente fora do lucro real");
+   if(m.length)add("pfbcn_cessao_"+ce.cedente.slice(0,12),"PF/BCN cedido por "+ce.cedente,BLOQ,m.join("; ")+".","Portaria 555, arts. 20 a 26")})}
+ if(pr.desconto_pedido&&["A","B"].includes(classe)&&!irrec)add("desc_classe","Desconto pedido x classe",BLOQ,`Desconto pedido (${brl(pr.desconto_pedido)}) incompatível com classe ${classe}.`,"Lei 13.988, art. 11, I");
+ const jan=addDias(ref,P.analise_media_dias);
+ c.debitos.forEach(d=>{const pp=D(d.proximo_prazo_processual);if(pp&&pp<=jan&&!d.prazo_processual_atendido)add("prazo_proc_"+d.processo.slice(-8),"Prazo processual do PAF "+d.processo,ALERTA,`Vence em ${fd(pp)} (${d.descricao_prazo||"prazo processual"}), dentro da janela de análise. A proposta NÃO suspende prazos: protocolar a peça processual.`,"Portaria 555, art. 13 (red. 04/12/2026)")});
+ if(tot>P.limite_assinatura_dois_auditores)add("alcada","Alçada de assinatura",INFO,"Acima de R$ 500 mi: termo também assinado pelo chefe da Enat, delegado dirigente e subsecretário.","Portaria 555, art. 35, § 1º");
+ if((c.pgfn||{}).divida_inscrita)add("pgfn","Dívida inscrita na PGFN",ALERTA,`${brl(c.pgfn.divida_inscrita)} inscritos. A Capag é única para RFB e PGFN: planeje o passivo federal inteiro; termos da RFB costumam exigir compromisso de transacionar também na PGFN.`,"Portaria PGFN 6.757, art. 21; Portaria 555, art. 19");
+ return{total:tot,modalidade:mod,base_modalidade:bm,prazo_max:pmax,teto_pct:teto(c),classe,irrec,regras:R,ref}}
+function decompor(c,imp){const L=c.debitos.map(d=>{let mp=d.multa_penal_valor;if(mp==null)mp=d.multa_penal?d.multa:0;
+  let acr=d.multa-mp+d.juros+d.encargos,pen=mp,pr=d.principal,rest=Math.min(d.deposito||0,vd(d));
+  for(const k of(imp==="principal_primeiro"?["princ","acr","penal"]:["acr","penal","princ"])){const v={acr,penal:pen,princ:pr}[k],t=Math.min(v,rest);rest-=t;if(k==="acr")acr-=t;else if(k==="penal")pen-=t;else pr-=t}
+  return{principal:r2(pr),acr:r2(acr),penal:r2(pen),dep:r2(Math.min(d.deposito||0,vd(d)))}});
+ return{principal:r2(sum(L,l=>l.principal)),acr:r2(sum(L,l=>l.acr)),penal:r2(sum(L,l=>l.penal)),dep:r2(sum(L,l=>l.dep))}}
+function pools(c,ref){const pf=c.pf_bcn||{},ai=pf.aliquota_irpj??P.pf_bcn.aliq_irpj,ac=pf.aliquota_csll??P.pf_bcn.aliq_csll,ano=ref.getUTCFullYear()-1,out=[],rej=[];
+ if((pf.mudanca_controle&&pf.mudanca_ramo)||pf.sucessora)return[[],["PF/BCN impedido (mudança de controle e ramo cumuladas, ou sucessora)."]];
+ if(c.contribuinte.regime==="lucro_real"){[["Prejuízo fiscal próprio (IRPJ)",pf.prejuizo_fiscal_proprio||0,ai],["Base negativa CSLL própria",pf.base_negativa_proprio||0,ac]].forEach(([n,b,a])=>{if(b)out.push({origem:"próprio",nome:n,saldo_base:b,aliquota:a,credito:r2(b*a)})})}
+ else if(pf.prejuizo_fiscal_proprio||pf.base_negativa_proprio)rej.push("Saldos próprios desconsiderados: empresa fora do lucro real na data da transação.");
+ (pf.cedidos||[]).forEach(ce=>{const v=D(ce.data_vinculo);if(!(ce.anuencia&&v&&v<=D(ano+"-12-31")&&ce.lucro_real!==false)){rej.push(`Cessão de ${ce.cedente} desconsiderada (anuência/vínculo/regime).`);return}
+  [["Prejuízo fiscal cedido — "+ce.cedente,ce.prejuizo||0,ai],["Base negativa cedida — "+ce.cedente,ce.base_negativa||0,ac]].forEach(([n,b,a])=>{if(b)out.push({origem:"cedido",nome:n,saldo_base:b,aliquota:a,credito:r2(b*a)})})});
+ out.sort((a,b)=>(a.origem==="próprio"?0:1)-(b.origem==="próprio"?0:1));return[out,rej]}
+function plano(saldo,ep,n,sel,ad){saldo=Math.max(saldo,0);const ent=r2(saldo*ep),bi=n?(saldo-ent)/n:0,P_=[];let acc=1;
+ for(let k=1;k<=n;k++){if(k>1)acc*=1+sel;P_.push({k,principal_parcela:r2(bi),correcao_selic:r2(bi*(acc-1)),adicional_1pct:r2(bi*ad),valor:r2(bi*acc+bi*ad)})}
+ return{entrada:ent,parcelas:P_,total:r2(ent+sum(P_,p=>p.valor)),n}}
+function simular(c,ref,o){const pr=c.proposta||{},T=total(c),dc=decompor(c,o.imput||"acrescimos_primeiro"),base=r2(T-dc.dep),tp=teto(c),irrec=SIT_II.includes(c.contribuinte.situacao),pode=irrec||["C","D"].includes(o.classe);
+ const tv=r2(tp*base),dmax=pode?r2(Math.min(tv,dc.acr)):0;let desc,origem;
+ if(o.desconto==null){desc=r2(Math.max(0,Math.min(base-Math.max(o.capag||0,dc.principal),dmax)));origem="hipótese: aproxima o total a pagar da Capag, respeitadas as travas"}else{desc=r2(o.desconto);origem="informado pelo usuário"}
+ const s1=r2(base-desc),prec=o.usarPrec===false?0:sum(c.precatorios||[],p=>p.valor),precU=r2(Math.min(prec,s1)),[pl,rej]=o.usarPf===false?[[],[]]:pools(c,ref),lim=r2(P.pf_bcn.limite_pct_saldo*s1);
+ let rest=Math.max(Math.min(lim,s1-precU),0);const usos=pl.map(p=>{const u=Math.min(p.credito,rest);rest-=u;return{...p,usado:r2(u),base_consumida:r2(u/p.aliquota),base_remanescente:r2(p.saldo_base-u/p.aliquota)}});
+ const pfU=r2(sum(usos,u=>u.usado)),cash=r2(s1-precU-pfU),[pmax]=prazoMax(c),n=Math.min(o.prazo||pr.prazo_meses||pmax,pmax),ep=o.entrada==null?(pr.entrada_pct??0.10):o.entrada,cor=P.correcao,pl2=plano(cash,ep,n,cor.selic_mensal_projetada,cor.adicional_mes_pagamento);
+ const vp=r2(pl2.parcelas.reduce((s,p)=>s+p.valor/Math.pow(1+cor.selic_mensal_projetada,p.k),pl2.entrada/(1+cor.selic_mensal_projetada)));
+ return{rotulo:o.rotulo,total_consolidado:r2(T),depositos:dc.dep,base,principal_saldo:dc.principal,acrescimos:dc.acr,multa_penal:dc.penal,classe:o.classe,capag:o.capag,pode,teto_pct:tp,teto_valor:tv,desconto_max:dmax,desconto:desc,origem,excede:desc>dmax+0.005,desc_pct:T?r2(100*desc/T):0,saldo1:s1,prec:precU,pf_limite:lim,usos,rej,pf_total:pfU,cash,entrada_pct:ep,prazo:n,plano:pl2,total_pago:pl2.total,vp}}
+function litigio(c){const f=Math.pow(1+P.correcao.selic_mensal_projetada,12*((c.litigio||{}).prazo_anos||5));let ev=0,n=0;
+ c.debitos.forEach(d=>{if(d.prob_exito!=null){n++;ev+=(1-d.prob_exito)*vd(d)*f}});return{ev:r2(ev+((c.litigio||{}).custo_adicional||0)),completo:n===c.debitos.length,anos:(c.litigio||{}).prazo_anos||5}}
+function cenarios(c,ref){const pr=c.proposta||{},cap=c.capag||{},im=pr.imputacao_deposito,upf=!!(pr.usar_pf_bcn||(c.pf_bcn||{}).usar),out=[];
+ const prop=simular(c,ref,{capag:cap.capag_60m,classe:cap.classe,desconto:pr.desconto_pedido,usarPf:upf,imput:im,rotulo:"1. Proposta (Capag oficial)"});out.push(prop);
+ out.push(simular(c,ref,{capag:cap.capag_60m,classe:"A",usarPf:false,usarPrec:false,prazo:60,entrada:pr.entrada_pct??0.10,imput:im,rotulo:"2. Referência: pagar tudo, sem desconto, 60 meses"}));
+ if(cap.capag_efetiva_60m)out.push(simular(c,ref,{capag:cap.capag_efetiva_60m,classe:cap.classe_efetiva_hipotetica||"C",usarPf:upf,imput:im,rotulo:"3. Hipótese: Capag-e aceita (pedido de revisão)"}));
+ const ed=c.edital;if(ed){const d=r2(Math.min((ed.desconto_pct||0)*prop.base,prop.acrescimos));out.push(simular(c,ref,{capag:cap.capag_60m,classe:"C",desconto:d,usarPf:false,usarPrec:false,prazo:ed.prazo_meses,entrada:ed.entrada_pct||0,imput:im,rotulo:"4. Adesão a edital"+(ed.verificado?"":" (NÃO VERIFICADO)")}))}
+ return[out,litigio(c)]}
+function projetar(c,pl){const f=c.fluxo,pr=c.proposta||{},[y0,m0]=ym(f.inicio),off=mesesEntre([y0,m0],ym(pr.inicio_pagamento||f.inicio_pagamento||f.inicio)),n=pl.n,H=Math.max(f.horizonte_meses||0,off+n,off+60),saz=f.sazonalidade||Array(12).fill(1),oe={},os={};
+ (f.outras_entradas||[]).forEach(x=>oe[x.mes]=(oe[x.mes]||0)+x.valor);(f.outras_saidas||[]).forEach(x=>os[x.mes]=(os[x.mes]||0)+x.valor);
+ let caixa=f.caixa_inicial||0;const cm=f.caixa_minimo||0,rows=[];
+ for(let t=0;t<H;t++){const[y,m]=addMeses(y0,m0,t),ms=y+"-"+String(m).padStart(2,"0"),rec=f.receita_mensal_inicial*Math.pow(1+(f.crescimento_receita_anual||0),t/12)*saz[m-1],ded=rec*(f.deducoes_pct||0),cv=rec*(f.custos_variaveis_pct||0),fx=(f.despesas_fixas_mensais||0)*Math.pow(1+(f.crescimento_despesas_anual||0),t/12),eb=rec-ded-cv-fx,imp=Math.max(eb-(f.depreciacao_mensal||0),0)*(f.imposto_lucro_pct||0),cap=f.capex_mensal||0;
+  let sv=f.servico_outras_dividas_mensal||0;if(f.servico_outras_dividas_ate&&ms>f.servico_outras_dividas_ate)sv=0;
+  const e=oe[ms]||0,s=os[ms]||0,fco=eb-imp-cap-sv+e-s,k=t-off,ent=k===0?pl.entrada:0,par=k>=0&&k<n?pl.parcelas[k].valor:0,tr=ent+par,liv=fco-tr;caixa+=liv;
+  rows.push({mes:ms,receita:r2(rec),ebitda:r2(eb),imposto:r2(imp),fco:r2(fco),entrada:r2(ent),parcela:r2(par),livre:r2(liv),caixa:r2(caixa),cob:tr>0?Math.round(fco/tr*100)/100:null})}
+ const cp=rows.filter(r=>r.parcela>0||r.entrada>0),cob=cp.map(r=>r.cob).filter(x=>x!=null),mn=rows.reduce((a,b)=>b.caixa<a.caixa?b:a),ab=rows.filter(r=>r.caixa<cm).map(r=>r.mes);
+ return{rows,m:{caixa_min:mn.caixa,mes_min:mn.mes,caixa_exigido:cm,meses_abaixo:ab.length,primeiro_abaixo:ab[0]||null,cob_min:cob.length?Math.min(...cob):null,cob_media:cob.length?Math.round(sum(cob)/cob.length*100)/100:null,capag_fluxo:r2(sum(rows.slice(off,off+60),r=>Math.max(r.fco,0))),off,viavel:!ab.length}}}
+function prazoMinViavel(c,saldo,ep,pmax){const k=P.correcao;for(let n=6;n<=pmax;n++){if(projetar(c,plano(saldo,ep,n,k.selic_mensal_projetada,k.adicional_mes_pagamento)).m.viavel)return n}return null}
+function entradaMaxViavel(c,saldo,prazo){const k=P.correcao;for(let i=30;i>=0;i--){if(projetar(c,plano(saldo,i/100,prazo,k.selic_mensal_projetada,k.adicional_mes_pagamento)).m.viavel)return i/100}return null}
+function capagP(grupo,v){const cfg=P.capag[grupo],x={...v},g=k=>x[k]||0;
+ if(grupo.startsWith("grupo2")){if(g("V6")!==0)x.V7=0;if(g("V8")!==0){x.V9=0;x.V10=0}}else if(g("V4")!==0){x.V6=0;x.V7=0}
+ return cfg.multiplicador*sum(Object.entries(cfg.termos_multiplicados),([k,p])=>p*g(k))+sum(Object.entries(cfg.termos_simples),([k,p])=>p*g(k))}
+const ROT={sanar_pendencia:["Sanar pendência apontada (ciência da notificação no DTE)","Portaria 555, art. 33, § 1º"],recurso_indeferimento:["Recurso contra indeferimento/decisão da simplificada","Portaria 555, arts. 34, § 1º, e 37, § 4º"],revisao_capag:["Pedido de revisão da Capag","Portaria PGFN 6.757, art. 29"],recurso_capag:["Recurso contra decisão sobre a Capag","Portaria PGFN 6.757, art. 34-A"],pf_bcn_glosa:["Pagar saldo glosado de PF/BCN ou recorrer","Portaria 555, art. 23"],rescisao_sanar_ou_impugnar:["Sanar vício ou impugnar rescisão","Portaria 555, art. 40, § 1º"],recurso_rescisao:["Recurso contra decisão da impugnação de rescisão","Portaria 555, art. 42, § 1º"],debito_novo:["Regularizar débito novo vencido após a transação","Portaria 555, art. 5º, XV"],reconsideracao_autoridade:["Reconsideração pela autoridade","Portaria 555, arts. 34, § 2º, e 37, § 6º"]};
+function agenda(c,ref){const ev=[];c.debitos.forEach(d=>{const pp=D(d.proximo_prazo_processual);if(pp)ev.push({data:pp,tipo:"PROCESSUAL",titulo:`PAF ${d.processo} — ${d.descricao_prazo||"prazo processual"}`,base:"Decreto 70.235/72; NÃO suspenso pela proposta (Portaria 555, art. 13)"})});
+ const prot=D((c.proposta||{}).data_protocolo_prevista);if(prot){ev.push({data:addDias(prot,-1),tipo:"TRANSAÇÃO",titulo:"Conferir parâmetros, DTE, regularidade e prazos processuais antes do protocolo",base:"Gate do programa"});ev.push({data:prot,tipo:"TRANSAÇÃO",titulo:"Protocolo previsto da proposta (manual, gov.br)",base:"Portaria 555, art. 32 / 36"});ev.push({data:addDias(prot,P.analise_media_dias),tipo:"TRANSAÇÃO",titulo:"Estimativa média de conclusão da análise (~90 dias corridos)",base:"Estimativa, não é prazo legal"})}
+ (c.eventos||[]).forEach(e=>{const dias=P.prazos_dias[e.tipo];if(dias==null)return;const ini=D(e.data),[r,b]=ROT[e.tipo]||[e.tipo,""];ev.push({data:prazoDias(ini,dias),tipo:"TRANSAÇÃO",titulo:`${r} — ${dias} dias a partir de ${fd(ini)}`,base:b})});
+ return ev.sort((a,b)=>a.data-b.data||a.tipo.localeCompare(b.tipo))}
+function ics(ev){const e=s=>s.replace(/\\/g,"\\\\").replace(/,/g,"\\,").replace(/;/g,"\;"),L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//transacao-rfb//PT"];
+ ev.forEach((x,i)=>{const d=iso(x.data).replace(/-/g,"");L.push("BEGIN:VEVENT",`UID:transacao-${i}-${d}@local`,"DTSTAMP:"+new Date().toISOString().replace(/[-:]|\.\d+/g,""),"DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+iso(addDias(x.data,1)).replace(/-/g,""),"SUMMARY:"+e(`[${x.tipo}] ${x.titulo}`),"DESCRIPTION:"+e(x.base+" — contagem e feriados a conferir pelo advogado."),"END:VEVENT")});
+ L.push("END:VCALENDAR");return L.join("\r\n")+"\r\n"}
+const ITENS=[["procuracao_ecac","Procuração eletrônica no e-CAC e comprovação de opção pelo DTE","Portaria 555, art. 5º, XI",1,"is",null],["extrato_capag","Extrato da Capag-p (Regularize > Negociar Dívida > Sistema de Negociações > Capacidade de Pagamento)","Portaria 555, art. 19",1,"is",null],["relacao_processos","Relação dos processos administrativos (PAF, tributo, fase, valor atualizado) do e-CAC","Prática",1,"is",null],["balanco","Balanço patrimonial, demonstração de resultados acumulados e do resultado desde o último exercício","Portaria 555, art. 32, § 1º",1,"i",null],["fluxo_caixa","Relatório gerencial de fluxo de caixa e sua projeção","Portaria 555, art. 32, § 1º",1,"is",null],["grupo_economico","Descrição das sociedades do grupo, de fato ou de direito","Portaria 555, art. 32, § 1º",1,"i",null],["relacao_credores","Relação nominal de credores (natureza, classificação, valor atualizado, registros contábeis)","Portaria 555, art. 32, § 1º",1,"i",null],["relacao_bens","Relação de bens e direitos no País e no exterior, com laudo de avaliação assinado por profissional habilitado","Portaria 555, art. 32, § 1º e inc. V",1,"i",null],["declaracao_interposta","Declaração de que não usa pessoa interposta (assinada)","Portaria 555, art. 32, VI",1,"i",null],["declaracao_alienacao","Declaração sobre alienação/oneração/ocultação de bens (assinada)","Portaria 555, art. 32, VII",1,"i",null],["compromisso_bens","Compromisso de não alienar/onerar bens sem comunicar a RFB (assinado)","Portaria 555, art. 32, VIII",1,"i",null],["docs_pf_bcn","Demonstrativo da Parte B do e-Lalur/e-Lacs com saldos; se cedidos: anuência do cedente e prova do controle","Portaria 555, arts. 20 a 26",1,"is","pf"],["rel_administrador_judicial","Relatório do administrador judicial (ativos arrecadados, credores, ordem de pagamento)","Portaria 555, art. 29-A, § 2º",1,"i","fal"],["laudo_capag_e","Dossiê de revisão da Capag (laudo, balanço, DRE, fluxo método direto, bens, credores, extratos)","Portaria PGFN 6.757, arts. 27 a 34-B",0,"is","cape"],["procuracao_advogado","Procuração do advogado e documentos societários do representante legal","Prática",1,"is",null]];
+function checklist(c,mod){const dv=c.documentos_disponiveis||{},pf=!!((c.proposta||{}).usar_pf_bcn||(c.pf_bcn||{}).usar),fal=c.contribuinte.situacao==="falencia",ce=!!(c.capag||{}).capag_efetiva_60m;
+ return ITENS.filter(i=>(mod==="individual"?i[4].includes("i"):i[4].includes("s"))&&!(i[5]==="pf"&&!pf)&&!(i[5]==="fal"&&!fal)&&!(i[5]==="cape"&&!ce)).map(i=>({chave:i[0],desc:i[1],base:i[2],obr:!!i[3],ok:!!dv[i[0]]}))}
+const PH=t=>`<span class="ph">[PREENCHER: ${esc(t)}]</span>`;const ph=(v,r)=>v?esc(v):PH(r);
+const COMPROMISSOS=["desistir das impugnações e dos recursos administrativos relativos aos débitos transacionados e renunciar ao direito sobre o qual se fundam;","renunciar às alegações de direito sobre as quais se fundem ações judiciais que tratem dos mesmos débitos, requerendo a extinção do processo com resolução de mérito, nos termos do art. 487, III, \"c\", do CPC;","não utilizar pessoa jurídica ou natural interposta para ocultar o real devedor ou beneficiário, não alienar ou onerar bens para frustrar a cobrança e não utilizar a transação de forma abusiva;","autorizar a compensação de restituições e o uso de precatórios para amortização das prestações;","autorizar o acesso da Receita Federal à Escrituração Contábil Digital (ECD);","manter a adesão ao Domicílio Tributário Eletrônico (DTE) e a regularidade fiscal perante a RFB e a PGFN durante toda a transação, regularizando em 90 dias os débitos que vencerem após a transação;","informar à RFB, ainda que não intimado, os fatos que impliquem rescisão do acordo."];
+const tab=(cab,rows)=>`<table><tr>${cab.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(v=>`<td${/^(-?R\$|[\d.,]+%?$)/.test(String(v))?' class="n"':""}>${v}</td>`).join("")}</tr>`).join("")}</table>`;
+function propostaHTML(c,A){const x=c.contribuinte,s=A.s,mod=A.tri.modalidade,simp=mod==="simplificada",nar=c.narrativa||{},rep=x.representante||{},adv=x.advogado||{},cap=c.capag||{};let h="";
+ h+=`<p style="text-indent:0"><b>ILUSTRÍSSIMO(A) SENHOR(A) AUDITOR(A)-FISCAL DA RECEITA FEDERAL DO BRASIL — EQUIPE NACIONAL DE TRANSAÇÃO DE CRÉDITOS TRIBUTÁRIOS (ENAT)</b></p>`;
+ h+=`<p>${ph(x.razao_social,"razão social")}, CNPJ/CPF ${ph(x.cnpj_cpf,"CNPJ/CPF")}, por seu advogado, vem, com fundamento no art. 171 do CTN, no art. 10-A da Lei 13.988/2020 e ${simp?"nos arts. 29, § 1º, e 36":"nos arts. 29 e 32"} da Portaria RFB 555/2025, apresentar PROPOSTA DE TRANSAÇÃO TRIBUTÁRIA ${simp?"INDIVIDUAL SIMPLIFICADA":"INDIVIDUAL"}, nos termos seguintes.</p>`;
+ h+=`<h3>I — QUALIFICAÇÃO DO REQUERENTE${simp?"":", SÓCIOS, ADMINISTRADORES E GRUPO ECONÔMICO"}</h3>`+tab(["Campo","Informação"],[["Razão social / nome",ph(x.razao_social,"razão social")],["CNPJ/CPF",ph(x.cnpj_cpf,"CNPJ/CPF")],["Tipo / regime",esc(x.tipo)+" / "+esc(String(x.regime||"").replace("_"," "))],["Situação",esc(x.situacao||"ativa")],["Endereço",ph(x.endereco,"endereço")],["Representante legal",ph(rep.nome,"representante")+" (CPF "+ph(rep.cpf,"CPF")+") — "+esc(rep.cargo||"")]]);
+ if(!simp){h+=`<p style="text-indent:0">Sócios, controladores, administradores, gestores e representantes legais:</p>`+tab(["Nome","CPF/CNPJ","Papel","Participação"],(x.socios||[]).map(q=>[esc(q.nome),esc(q.cpf_cnpj),esc(q.papel),esc(q.participacao||"")]).concat((x.socios||[]).length?[]:[[PH("sócios/administradores"),"","",""]]));
+  h+=`<p style="text-indent:0">Empresas do mesmo grupo econômico:</p>`+tab(["Razão social","CNPJ","Vínculo"],(c.grupo_economico||[]).map(g=>[esc(g.razao_social),esc(g.cnpj),esc(g.vinculo)]).concat((c.grupo_economico||[]).length?[]:[["(nenhuma informada — confirmar)","",""]]))}
+ h+=`<h3>II — DOS DÉBITOS E DO ENQUADRAMENTO</h3><p>Os débitos abaixo encontram-se em contencioso administrativo fiscal, com exigibilidade suspensa (CTN, art. 151, III), totalizando ${brl(s.total_consolidado)}, valor que enquadra a proposta na modalidade ${mod} (${esc(A.tri.base_modalidade)}).</p>`+tab(["Processo (PAF)","Tributo / fase / órgão","Principal","Multa + juros + encargos","Total","Depósito"],c.debitos.map(d=>[esc(d.processo),esc(`${d.tributo} — ${d.fase||""} (${d.orgao||""})`),brl(d.principal),brl(d.multa+d.juros+d.encargos),brl(vd(d)),brl(d.deposito||0)]));
+ if(!simp)h+=`<h3>III — DAS CAUSAS DA SITUAÇÃO ECONÔMICA, PATRIMONIAL E FINANCEIRA E DA CAPACIDADE DE PAGAMENTO (art. 32, II)</h3><p>${ph(nar.causas_crise,"causas concretas da crise, com datas e documentos")}</p><p>Capacidade de pagamento presumida (Capag-p) informada pelo Regularize: ${cap.capag_60m?brl(cap.capag_60m):PH("Capag em 60 meses")}, classe ${cap.classe?esc(cap.classe):PH("classe")}. ${ph(nar.capacidade_pagamento,"análise da capacidade de pagamento")}</p>`;
+ h+=`<h3>${simp?"III":"IV"} — DO PLANO ${simp?"DE PAGAMENTO (art. 36, parágrafo único)":"DE RECUPERAÇÃO FISCAL (art. 32, III)"}</h3><p>O contribuinte propõe a extinção dos créditos pelos seguintes meios:</p>`+tab(["Item","Valor"],[["Total consolidado dos débitos listados",brl(s.total_consolidado)],["(–) Depósitos convertidos em renda",brl(s.depositos)],["Base de cálculo",brl(s.base)],[`(–) Desconto pretendido (só multa, juros e encargos; ${String(s.desc_pct.toFixed(2)).replace(".",",")}% do total)`,brl(s.desconto)],["(–) Precatórios/créditos com sentença transitada",brl(s.prec)],["(–) Prejuízo fiscal / base negativa da CSLL",brl(s.pf_total)],["Saldo a pagar em dinheiro",brl(s.cash)],[`Entrada (${pct(s.entrada_pct,1)})`,brl(s.plano.entrada)],[`Parcelas mensais (${s.prazo}x), corrigidas pela Selic + 1% no mês do pagamento`,"1ª: "+(s.plano.parcelas[0]?brl(s.plano.parcelas[0].valor):"—")]]);
+ if(s.usos.length)h+=`<p>O uso de prejuízo fiscal (PF) e de base negativa da CSLL (BCN) é requerido em caráter excepcional, nos limites do art. 7º, parágrafo único, e dos arts. 20 a 26 da Portaria RFB 555/2025:</p>`+tab(["Origem","Saldo (base)","Alíquota","Crédito","Utilizado","Base consumida"],s.usos.map(u=>[esc(u.nome),brl(u.saldo_base),pct(u.aliquota,0),brl(u.credito),brl(u.usado),brl(u.base_consumida)]))+`<p>O contribuinte compromete-se a manter a escrituração e os documentos de PF/BCN, com a baixa dos valores utilizados, até o fim do prazo de 5 anos de homologação, ciente de que o saldo glosado deverá ser pago à vista em 30 dias, com juros, sob pena de rescisão.</p>`;
+ if(s.depositos)h+=`<p>Os depósitos existentes serão convertidos em renda da União antes da aplicação de qualquer desconto, que incidirá apenas sobre o saldo (Lei 13.988/2020, art. 10-A).</p>`;
+ if(s.prec)h+=`<p>Requer-se, ainda, a amortização com precatórios/créditos com sentença transitada no valor de ${brl(s.prec)} (art. 7º, VI).</p>`;
+ h+=`<p>O desconto pleiteado incide exclusivamente sobre multa, juros e encargos, jamais sobre o principal, e não excede o teto de ${pct(s.teto_pct,0)} (arts. 8º e 15 da Portaria 555/2025). O contribuinte não pleiteia redução de multa de natureza penal nem cumula o desconto com outro benefício legal sobre os mesmos débitos (art. 17).</p>`;
+ const it=A.itens;
+ if(!simp){h+=`<h3>V — DOS DOCUMENTOS QUE COMPROVAM AS ALEGAÇÕES (art. 32, IV)</h3><ul>`+it.filter(i=>i.ok).map(i=>`<li>${esc(i.desc)}</li>`).join("")+`<li>Anexo — Plano de pagamento, uso de PF/BCN e fluxo de caixa projetado</li><li>Declarações do art. 32, VI a VIII (peça apartada)</li></ul>`;
+  const pend=it.filter(i=>i.obr&&!i.ok);if(pend.length)h+=`<p>${PH("documentos obrigatórios ainda não reunidos: "+pend.map(i=>i.desc).join("; "))}</p>`;
+  h+=`<h3>VI — DOS BENS E DIREITOS PARA ARROLAMENTO E DEMAIS GARANTIAS (art. 32, V)</h3>`+tab(["Bem/direito","Localização","Matrícula/registro","Valor de avaliação","Destinação"],(nar.bens||[]).map(b=>[esc(b.descricao),esc(b.localizacao||""),esc(b.registro||""),brl(b.valor||0),esc(b.destinacao||"")]).concat((nar.bens||[]).length?[]:[[PH("relação de bens e direitos, com laudo de avaliação"),"","","",""]]));
+  h+=`<h3>VII — DAS DECLARAÇÕES (art. 32, VI a VIII)</h3><p>Seguem, em peça apartada e assinada pelo representante legal, as declarações de ausência de interposta pessoa, sobre alienação/oneração/ocultação de bens e o compromisso de não alienar ou onerar bens sem comunicar a RFB.</p>`}
+ h+=`<h3>${simp?"IV":"VIII"} — DOS COMPROMISSOS (art. 5º da Portaria 555/2025 e art. 3º da Lei 13.988/2020)</h3><p>O requerente, ciente de que a transação deferida importa confissão irrevogável e irretratável dos débitos (Lei 13.988/2020, art. 3º, § 1º; Portaria 555/2025, art. 11), compromete-se a:</p><ul>${COMPROMISSOS.map(q=>`<li>${q}</li>`).join("")}</ul>`;
+ h+=`<h3>DO PEDIDO</h3><ul><li>o recebimento e o processamento da proposta em processo próprio, sem prejuízo dos prazos processuais dos processos administrativos listados, que continuam em curso (art. 13);</li><li>a designação de reunião para discussão da proposta, se necessário (art. 29-B)${simp?", e a apresentação de contraproposta no mesmo processo, se não deferida de imediato (art. 37, § 1º)":""};</li><li>o deferimento da proposta nos termos do plano acima ou, subsidiariamente, de contraproposta que respeite os limites da Lei 13.988/2020 e da Portaria 555/2025;</li><li>a notificação de eventual pendência no DTE, para saneamento no prazo de 10 dias (art. 33, § 1º).</li></ul>`;
+ h+=`<p style="text-indent:0">${ph(x.cidade,"cidade")}, ${fd(A.ref)}.<br>Termos em que pede deferimento.</p><p style="text-align:center;text-indent:0">${ph(adv.nome,"advogado")}<br>OAB ${ph(adv.oab,"OAB")}</p>`;return h}
+function declHTML(c,A){const x=c.contribuinte,nar=c.narrativa||{},rep=x.representante||{};let h=`<p style="text-align:center;text-indent:0"><b>DECLARAÇÕES E COMPROMISSOS — TRANSAÇÃO TRIBUTÁRIA INDIVIDUAL</b></p>`;
+ h+=`<p>${ph(x.razao_social,"razão social")}, CNPJ/CPF ${ph(x.cnpj_cpf,"CNPJ/CPF")}, representada por ${ph(rep.nome,"representante legal")}, CPF ${ph(rep.cpf,"CPF")}, DECLARA, sob as penas da lei, em cumprimento ao art. 32 da Portaria RFB 555/2025:</p>`;
+ h+=`<h3>1. Interposta pessoa (art. 32, VI)</h3><p>Não utiliza pessoa natural ou jurídica interposta para ocultar o real devedor ou beneficiário dos bens, direitos e valores relacionados à transação.</p><h3>2. Alienação, oneração ou ocultação de bens (art. 32, VII)</h3>`;
+ h+=nar.alienou_bens===true?`<p>RECONHECE que alienou, onerou ou ocultou bens com o fim de frustrar a cobrança dos débitos: ${ph(nar.alienacao_descricao,"descrição das operações")}. Em atenção ao art. 32, §§ 3º e 4º, oferece em arrolamento os bens alienados ou outros de valor equivalente.</p>`:nar.alienou_bens===false?`<p>NÃO alienou, onerou nem ocultou bens ou direitos com o propósito de frustrar o recolhimento dos créditos tributários.</p>`:`<p>${PH("definir 'alienou_bens' (true/false) em narrativa — decisão do cliente")}</p>`;
+ h+=`<h3>3. Compromisso quanto a bens (art. 32, VIII)</h3><p>Compromete-se a não alienar nem onerar bens e direitos sem comunicar previamente a Receita Federal, quando a lei exigir.</p><h3>4. Veracidade das informações patrimoniais</h3><p>Declara a veracidade das informações patrimoniais prestadas, ciente de que a inexatidão pode ensejar rescisão do acordo (art. 39).</p><h3>5. Compromissos do art. 5º</h3><ul>${COMPROMISSOS.map(q=>`<li>${q}</li>`).join("")}</ul><h3>6. Ciência dos efeitos</h3><p>Está ciente de que a transação deferida é confissão irrevogável dos débitos; de que a rescisão restabelece a cobrança sem os descontos, com dedução do que foi pago, e impede nova transação por 2 anos; e de que a proposta não suspende a exigibilidade até ser aceita (art. 10) nem os prazos processuais (art. 13).</p>`;
+ h+=`<p style="text-indent:0">${ph(x.cidade,"cidade")}, ${fd(A.ref)}.</p><p style="text-align:center;text-indent:0">________________________________<br>${ph(rep.nome,"representante legal")}<br>(assinatura eletrônica gov.br)</p>`;return h}
+function analisar(c){const ref=refData(c),tri=triar(c),[cens,lit]=cenarios(c,ref),s=cens[0];
+ if(s.excede){tri.regras.push({id:"desc_teto",titulo:"Desconto pedido dentro do teto",status:BLOQ,detalhe:`Desconto ${brl(s.desconto)} > máximo permitido ${brl(s.desconto_max)} (65%/70% da base, só sobre acréscimos, só classe C/D).`,base:"Portaria 555, arts. 8º e 15; Lei 13.988, art. 11"})}
+ tri.bloqueios=tri.regras.filter(r=>r.status===BLOQ);tri.alertas=tri.regras.filter(r=>r.status===ALERTA);
+ const cap=c.capag||{},av=[];let capSim=null;
+ if(c.capag_simulacao){capSim=capagP(c.capag_simulacao.grupo,c.capag_simulacao.variaveis);if(cap.capag_60m&&Math.abs(capSim-cap.capag_60m)/Math.max(cap.capag_60m,1)>0.15)av.push(`Capag-p simulada (${brl(capSim)}) difere mais de 15% da informada do Regularize (${brl(cap.capag_60m)}). Confira o extrato oficial e os pesos/ano-base.`)}
+ if(["A","B"].includes(cap.classe)&&!tri.irrec)av.push("Classe A/B: sem desconto. O ganho da transação é só prazo (e a perda é a tese). Compare com litigar e com parcelamento ordinário.");
+ if(capSim!=null&&cap.capag_60m&&capSim>tri.total)av.push(`A Capag-p simulada (${brl(capSim)}) supera a dívida (${brl(tri.total)}): desconto é improvável; o trabalho que gera valor é a Capag-e (laudo e demonstrativos).`);
+ if(lit.completo&&lit.ev<s.total_pago)av.push(`Valor esperado de litigar (${brl(lit.ev)}) é MENOR que o total pago na transação (${brl(s.total_pago)}). Em tese forte, transacionar pode ser pior que litigar.`);
+ else if(!lit.completo)av.push("Comparação com o litígio incompleta: informe 'prob_exito' em todos os débitos. Transacionar é confessar e desistir da tese.");
+ let fl=null,pmin=null,emax=null;
+ if(c.fluxo){fl=projetar(c,s.plano);pmin=prazoMinViavel(c,s.cash,s.entrada_pct,tri.prazo_max);if(pmin==null)emax=entradaMaxViavel(c,s.cash,tri.prazo_max);
+  if(!fl.m.viavel)av.push(`O fluxo projetado NÃO sustenta o plano: caixa abaixo do mínimo em ${fl.m.meses_abaixo} mês(es) (a partir de ${fl.m.primeiro_abaixo}). `+(pmin?`Menor prazo viável: ${pmin} meses.`:(emax!=null?`Nenhum prazo até o teto de ${tri.prazo_max} meses resolve com entrada de ${pct(s.entrada_pct,0)}; com ${tri.prazo_max} meses a maior entrada viável é ${pct(emax,0)}. `:`Nenhum prazo nem entrada resolve até o teto de ${tri.prazo_max} meses: reestruturar. `)+"Parcela atrasada = rescisão."));
+  if(fl.m.capag_fluxo<tri.total+((c.pgfn||{}).divida_inscrita||0)&&["A","B"].includes(cap.classe))av.push(`O FCO de 60 meses (${brl(fl.m.capag_fluxo)}) é menor que o passivo federal: há base para pedir revisão da Capag (Capag-e) e tentar classe C/D.`)}
+ if(cens.some(q=>q.rotulo.startsWith("4.")&&q.rotulo.includes("NÃO VERIFICADO")))av.push("Edital: prazo e percentuais NÃO foram conferidos. Compare com o edital vigente antes de protocolar.");
+ av.push(`Selic mensal projetada = ${pct(P.correcao.selic_mensal_projetada)} é premissa; o custo real das parcelas depende da Selic efetiva.`);
+ const itens=checklist(c,tri.modalidade),A={ref,tri,cens,s,lit,fl,pmin,emax,av,capSim,itens};
+ A.prop=tri.modalidade==="adesao"?"":propostaHTML(c,A);A.decl=tri.modalidade==="individual"?declHTML(c,A):"";
+ const pend=[];tri.bloqueios.forEach(r=>pend.push(`BLOQUEIO — ${r.titulo}: ${r.detalhe} (${r.base})`));
+ const cf=conferencia(ref);if(!cf.ok)pend.push("PARÂMETROS — "+cf.msg);
+ [["proposta",A.prop],["declarações",A.decl]].forEach(([n,h])=>{const k=(h.match(/\[PREENCHER/g)||[]).length;if(k)pend.push(`PREENCHIMENTO — ${n}: ${k} campo(s) [PREENCHER] pendente(s)`)});
+ itens.filter(i=>i.obr&&!i.ok).forEach(i=>pend.push(`DOCUMENTO — ${i.desc} (${i.base})`));
+ A.pend=pend;A.pronto=!pend.length;A.agenda=agenda(c,ref);return A}
+function conferencia(ref){const j=JSON.parse(localStorage.getItem("conf_params")||"null");if(!j)return{ok:false,msg:'Parâmetros nunca conferidos. Confira faixas, tetos e prazos nas normas vigentes e use o botão "Registrar conferência" na aba Parâmetros.'};
+ const idade=Math.round((ref-D(j.em))/864e5);if(idade>P.conferencia_validade_dias||idade<0)return{ok:false,msg:`Última conferência: ${fd(D(j.em))} por ${j.por} (${idade} dias da data de referência; validade ${P.conferencia_validade_dias} dias).`};return{ok:true,msg:`Parâmetros conferidos em ${fd(D(j.em))} por ${j.por}.`}}
+function baixar(n,t,m){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:m+";charset=utf-8"}));a.download=n;a.click()}
+function imprimir(id){$(id).classList.add("printme");window.print();setTimeout(()=>$(id).classList.remove("printme"),500)}
+function lerCaso(){return JSON.parse($("json").value)}
+function exemplo(){$("json").value=JSON.stringify(EXEMPLO,null,2);calcular()}
+const tag=s=>`<span class="tag ${s}">${s}</span>`;let G=null;
+function calcular(){let c;try{c=lerCaso()}catch(e){$("erro").style.display="block";$("erro").textContent="JSON inválido: "+e.message;return}
+ if(!c.contribuinte||!c.debitos||!c.debitos.length||!c.capag||!c.proposta){$("erro").style.display="block";$("erro").textContent="Campos obrigatórios: contribuinte, debitos (≥1), capag, proposta.";return}
+ try{G=analisar(c)}catch(e){$("erro").style.display="block";$("erro").textContent="Erro no cálculo (confira os campos): "+e.message;console.error(e);return}
+ $("erro").style.display="none";localStorage.setItem("caso",$("json").value);render(c,G)}
+function render(c,A){const s=A.s,t=A.tri;
+ $("resumo").innerHTML=`<div class="box ${A.pronto?"good":"bad"}"><b>${A.pronto?"PRONTO PARA PROTOCOLO MANUAL":"NÃO PRONTO"}</b> — o programa não protocola; veja o roteiro.${A.pend.length?"<ul>"+A.pend.map(p=>`<li>${esc(p)}</li>`).join("")+"</ul>":""}</div>
+ <div class="grid"><div class="kpi">Modalidade<b>${t.modalidade}</b></div><div class="kpi">Total listado<b>${brl(t.total)}</b></div><div class="kpi">Desconto simulado<b>${brl(s.desconto)}</b></div><div class="kpi">PF/BCN<b>${brl(s.pf_total)}</b></div><div class="kpi">A parcelar<b>${brl(s.cash)}</b></div><div class="kpi">Prazo<b>${s.prazo}x</b></div></div><h3>Alertas e pontos cegos</h3>${A.av.map(a=>`<div class="warn">${esc(a)}</div>`).join("")}`;
+ $("triagem").innerHTML=`<p>${esc(t.base_modalidade)}</p>`+tab(["Regra","Status","Detalhe","Base"],t.regras.map(r=>[esc(r.titulo),tag(r.status),esc(r.detalhe),esc(r.base)]));
+ $("cenarios").innerHTML=tab(["Cenário","Desconto","PF/BCN","Prazo","Entrada","1ª parcela","Total pago (nominal)","Valor presente"],A.cens.map(q=>[esc(q.rotulo),brl(q.desconto),brl(q.pf_total),q.prazo+"x",brl(q.plano.entrada),q.plano.parcelas[0]?brl(q.plano.parcelas[0].valor):"—",brl(q.total_pago),brl(q.vp)]))+
+ `<p>Litigar: valor esperado a pagar em ${A.lit.anos} anos = <b>${brl(A.lit.ev)}</b>${A.lit.completo?"":" (INCOMPLETO)"}.</p><p>Origem do desconto: ${esc(s.origem)} — hipótese de simulação, não regra da norma.</p><h3>Cascata (cenário 1)</h3>`+tab(["Item","Valor"],[["Total consolidado",brl(s.total_consolidado)],["(–) Depósitos",brl(s.depositos)],["Base",brl(s.base)],["Principal remanescente (intocável)",brl(s.principal_saldo)],["Acréscimos elegíveis",brl(s.acrescimos)],["Desconto máximo (min teto, acréscimos; só C/D)",brl(s.desconto_max)],["Desconto simulado",brl(s.desconto)],["Saldo pós-desconto",brl(s.saldo1)],["(–) Precatórios",brl(s.prec)],["Limite PF/BCN (70%)",brl(s.pf_limite)],["(–) PF/BCN utilizado",brl(s.pf_total)],["Saldo a pagar em dinheiro",brl(s.cash)]])+
+ (s.usos.length?"<h3>Uso de PF/BCN</h3>"+tab(["Origem","Saldo (base)","Alíquota","Crédito","Utilizado","Base consumida","Base remanescente (baixa e-Lalur/e-Lacs)"],s.usos.map(u=>[esc(u.nome),brl(u.saldo_base),pct(u.aliquota,0),brl(u.credito),brl(u.usado),brl(u.base_consumida),brl(u.base_remanescente)])):"")+s.rej.map(r=>`<div class="warn">${esc(r)}</div>`).join("");
+ if(A.fl){const m=A.fl.m;$("fluxo").innerHTML=`<div class="grid"><div class="kpi">Caixa mínimo<b>${brl(m.caixa_min)}</b>${m.mes_min}</div><div class="kpi">Mínimo exigido<b>${brl(m.caixa_exigido)}</b></div><div class="kpi">Meses abaixo do mínimo<b>${m.meses_abaixo}</b></div><div class="kpi">Cobertura mín. / média<b>${m.cob_min} / ${m.cob_media}</b></div><div class="kpi">FCO 60m (hipótese Capag-e)<b>${brl(m.capag_fluxo)}</b></div><div class="kpi">Menor prazo viável<b>${A.pmin||"nenhum"}</b></div></div><canvas id="cv" width="1100" height="260"></canvas><div class="noprint"><button class="btn s" onclick="csvFluxo()">Baixar CSV</button></div>`+tab(["Mês","Receita","EBITDA","Imposto","FCO pré","Entrada","Parcela","Fluxo livre","Caixa","Cobertura"],A.fl.rows.map(r=>[r.mes,brl(r.receita),brl(r.ebitda),brl(r.imposto),brl(r.fco),brl(r.entrada),brl(r.parcela),brl(r.livre),brl(r.caixa),r.cob??"—"]));grafico(A.fl.rows,m.caixa_exigido)}else $("fluxo").innerHTML="<p>Sem bloco 'fluxo' no caso.</p>";
+ $("capag").innerHTML=c.capag_simulacao?`<p>Grupo: ${esc(c.capag_simulacao.grupo)}</p><p>Capag-p simulada: <b>${brl(A.capSim)}</b> | informada no Regularize: <b>${c.capag.capag_60m?brl(c.capag.capag_60m):"—"}</b> (classe ${esc(c.capag.classe||"?")}).</p><p>Pesos e ano-base são parâmetros editáveis (dados/parametros). A classe oficial é sempre dado de entrada.</p>`:"<p>Sem bloco 'capag_simulacao'.</p>";
+ $("agenda").innerHTML=`<div class="noprint"><button class="btn" onclick="baixar('agenda.ics',ics(G.agenda),'text/calendar')">Baixar .ics</button></div><p>Prazos processuais NÃO são suspensos pela proposta (art. 13). Contagem em dias corridos com prorrogação para dia útil, sem feriados: confira.</p>`+tab(["Data","Tipo","Evento","Base"],A.agenda.map(e=>[fd(e.data),e.tipo,esc(e.titulo),esc(e.base)]));
+ $("check").innerHTML=tab(["Item","Obrigatório","Situação","Base"],A.itens.map(i=>[esc(i.desc),i.obr?"Sim":"Não",i.ok?tag("OK"):tag(i.obr?"BLOQUEIO":"ALERTA"),esc(i.base)]))+"<p>Marque os documentos disponíveis em <code>documentos_disponiveis</code> no JSON.</p>";
+ $("prop").innerHTML=A.prop||"<p>Modalidade de adesão: não há proposta individual.</p>";$("decl").innerHTML=A.decl||"<p>Declarações do art. 32 só na modalidade individual.</p>";
+ $("roteiro").innerHTML=`<div class="box bad"><b>Este programa não protocola.</b> Não há integração pública com e-CAC/Regularize. O protocolo é manual, com login gov.br (prata/ouro) do cliente ou procuração eletrônica.</div><ol><li>Confirmar DTE ativo e procuração eletrônica no e-CAC.</li><li>Conferir prazos processuais de cada PAF (aba Agenda): a proposta não os suspende (art. 13).</li><li>Conferir parâmetros nas normas vigentes e registrar a conferência (aba Parâmetros). A página do gov.br pode estar desatualizada.</li><li>Portal de Serviços da RFB (gov.br) &gt; Solicitar serviço via processo digital &gt; Transação Tributária &gt; serviço da transação individual${t.modalidade==="simplificada"?" (simplificada: e-CAC ou Portal de Serviços)":""}.</li><li>Um processo por proposta; um arquivo por documento, classificado por tipo. Use "Imprimir / salvar PDF" nas abas Proposta e Declarações. Assinar com gov.br.</li><li>Anotar a data da ciência de cada notificação no DTE: ela inicia os prazos de 10/30 dias.</li><li>Só após o termo/DARF: protocolar desistências e renúncias (administrativas e judiciais). Nunca antes.</li></ol>`;
+ $("pv").textContent=P.versao}
+function grafico(rows,min){const cv=$("cv"),g=cv.getContext("2d"),W=cv.width,H=cv.height,pad=50,ys=rows.map(r=>r.caixa),lo=Math.min(0,...ys,min),hi=Math.max(...ys,1),X=i=>pad+i*(W-pad-10)/(rows.length-1),Y=v=>H-25-(v-lo)/(hi-lo)*(H-45);
+ g.clearRect(0,0,W,H);g.strokeStyle="#ccc";g.fillStyle="#555";g.font="11px sans-serif";for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;g.beginPath();g.moveTo(pad,Y(v));g.lineTo(W-10,Y(v));g.stroke();g.fillText((v/1e6).toFixed(1)+" mi",2,Y(v)+4)}
+ g.strokeStyle="#b3261e";g.setLineDash([5,4]);g.beginPath();g.moveTo(pad,Y(min));g.lineTo(W-10,Y(min));g.stroke();g.setLineDash([]);g.strokeStyle="#1f3a5f";g.lineWidth=2;g.beginPath();rows.forEach((r,i)=>i?g.lineTo(X(i),Y(r.caixa)):g.moveTo(X(i),Y(r.caixa)));g.stroke();g.fillStyle="#1f3a5f";g.fillText("Caixa acumulado (linha vermelha = caixa mínimo)",pad+6,14)}
+function csvFluxo(){const h=["mes","receita","ebitda","imposto","fco","entrada","parcela","livre","caixa","cobertura"];baixar("fluxo.csv",[h.join(";")].concat(G.fl.rows.map(r=>h.map(k=>String(r[k]??"").replace(".",",")).join(";"))).join("\n"),"text/csv")}
+function confUI(){const j=JSON.parse(localStorage.getItem("conf_params")||"null");$("conf").innerHTML=`<p>Fonte: ${esc(P.fonte)}</p><p>Os parâmetros foram transcritos do documento-base e <b>não</b> foram conferidos nas fontes oficiais pelo programa. O gate só libera com conferência humana nos últimos ${P.conferencia_validade_dias} dias.</p><p>Status: <b>${j?`conferido em ${fd(D(j.em))} por ${esc(j.por)}`:"nunca conferido"}</b></p><div class="noprint"><input id="por" placeholder="Seu nome"> <button class="btn" onclick="regConf()">Registrar conferência (hoje)</button></div><pre style="background:#eef2f7;padding:10px;overflow:auto">${esc(JSON.stringify(P,null,2))}</pre>`}
+function regConf(){const por=$("por").value.trim();if(!por){alert("Informe o nome de quem conferiu.");return}localStorage.setItem("conf_params",JSON.stringify({por,em:new Date().toISOString().slice(0,10)}));confUI();if(G)calcular()}
+const ABAS=[["caso","Caso"],["resumo","Resumo e gate"],["triagem","Triagem"],["cenarios","Desconto / PF-BCN"],["fluxo","Fluxo de caixa"],["capag","Capag-p"],["agenda","Agenda"],["check","Checklist"],["prop","Proposta"],["decl","Declarações"],["roteiro","Roteiro"],["conf","Parâmetros"]];
+$("nav").innerHTML=ABAS.map(([k,n])=>`<button data-k="${k}" onclick="aba('${k}')">${n}</button>`).join("");
+function aba(k){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="s-"+k));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k))}
+$("f").onchange=e=>{const r=new FileReader();r.onload=()=>{$("json").value=r.result;calcular()};r.readAsText(e.target.files[0])};
+$("pv").textContent=P.versao;confUI();$("json").value=localStorage.getItem("caso")||JSON.stringify(EXEMPLO,null,2);aba("caso");calcular();
+</script></body></html>

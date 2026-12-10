@@ -20,6 +20,10 @@ python -m pytest tests                     # 45 testes das regras
 
 Código de saída de `gerar`: 0 = pronto para protocolo manual; 2 = não pronto (pendências listadas).
 
+## Versão para Chrome
+
+`transacao_rfb.html` é um arquivo único (offline, sem instalar nada): dê duplo clique e abra no Chrome. Mesmas regras e mesmos números do Python (conferido no exemplo). Gera triagem, cenários, fluxo com gráfico, agenda .ics, checklist e proposta/declarações para imprimir em PDF. Os dados ficam só no navegador. Para regenerar após mudar parâmetros: `python transacao-rfb/web/build.py`.
+
 ## Saída (`saida/<caso_id>/`)
 
 | Pasta | Conteúdo |
