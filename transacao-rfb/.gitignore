@@ -1,0 +1,7 @@
+saida/
+caso.json
+caso_*.json
+!exemplos/caso_exemplo.json
+dados/conferencia.json
+__pycache__/
+.pytest_cache/
