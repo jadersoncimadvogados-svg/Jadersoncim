@@ -1,0 +1,46 @@
+{
+  "versao": "2026-12-04",
+  "vigencia_inicio": "2026-12-04",
+  "fonte": "Documento-base 'Transação tributária individual na Receita Federal — base para o programa' (10/12/2026). Portaria RFB 555/2025 alterada pelas Portarias 676/2026 e 767/2026; Lei 13.988/2020; LC 225/2026; Portaria PGFN 6.757/2022.",
+  "conferencia_validade_dias": 7,
+  "faixas": {
+    "adesao_ate": 1000000,
+    "simplificada_ate": 10000000,
+    "base": "Portaria RFB 555/2025, art. 29, §§ 1º a 3º (red. Portaria 767/2026)"
+  },
+  "tipos_art8": ["PF", "MEI", "ME", "EPP", "SANTA_CASA", "COOPERATIVA", "OSC", "ENSINO"],
+  "teto_desconto_pct": { "padrao": 0.65, "art8": 0.70 },
+  "prazo_max_meses": { "padrao": 120, "art8": 145, "previdenciario": 60 },
+  "pf_bcn": { "limite_pct_saldo": 0.70, "aliq_irpj": 0.25, "aliq_csll": 0.09, "homologacao_anos": 5 },
+  "correcao": { "selic_mensal_projetada": 0.01, "adicional_mes_pagamento": 0.01,
+                "observacao": "Selic mensal é PREMISSA do usuário (projeção). Atualizar antes de cada protocolo." },
+  "contumaz": { "valor_minimo": 15000000, "pct_ativo": 1.0, "periodos_consecutivos": 4, "periodos_alternados": 6 },
+  "rescisao_quarentena_meses": 24,
+  "analise_media_dias": 90,
+  "limite_assinatura_dois_auditores": 500000000,
+  "prazos_dias": {
+    "sanar_pendencia": 10,
+    "recurso_indeferimento": 10,
+    "reconsideracao_autoridade": 5,
+    "revisao_capag": 30,
+    "recurso_capag": 10,
+    "pf_bcn_glosa": 30,
+    "rescisao_sanar_ou_impugnar": 30,
+    "recurso_rescisao": 10,
+    "debito_novo": 90
+  },
+  "capag": {
+    "grupo2_pj_ativa_fora_simples": {
+      "multiplicador": 5,
+      "termos_multiplicados": { "V1": 0.10, "V2": 0.10, "V3": 0.10, "V4": 0.05, "V5": 0.05, "V6": 0.50, "V7": 0.40 },
+      "termos_simples": { "V8": 1.0, "V9": 0.8, "V10": 0.8 },
+      "regras": "V7 só se V6 = 0; V9 e V10 só se V8 = 0. Ano-base: ECF 2025 (ano-calendário 2024) — confirmar."
+    },
+    "grupo1_pf": {
+      "multiplicador": 5,
+      "termos_multiplicados": { "V1": 0.3, "V2": 0.1, "V3": 1.0 },
+      "termos_simples": { "V4": 0.8, "V5": 0.9, "V6": 0.8, "V7": 0.8 },
+      "regras": "V6 e V7 só se V4 = 0."
+    }
+  }
+}
