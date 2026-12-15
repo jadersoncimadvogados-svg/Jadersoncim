@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escala 5x2 – Loja de Shopping</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mut:#667085;--line:#e3e6ec;--pri:#1f5fbf;--ok:#e8f5ec;--okb:#2e8b57;--fol:#fff1d6;--folb:#c98a00;--clo:#e6e8ee;--err:#c0392b;--warn:#b7791f}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#14233f;color:#fff;padding:14px 20px}
+header h1{margin:0;font-size:18px}
+header p{margin:2px 0 0;color:#b9c4dc;font-size:12px}
+main{display:grid;grid-template-columns:380px 1fr;gap:16px;padding:16px;align-items:start}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+label{display:block;font-size:12px;color:var(--mut);margin:6px 0 2px}
+input,select,button{font:inherit}
+input[type=text],input[type=time],input[type=number],input[type=date],input[type=month],select{width:100%;padding:6px 8px;border:1px solid #cdd3de;border-radius:6px;background:#fff}
+.row{display:flex;gap:8px;align-items:end}
+.row>*{flex:1}
+button{padding:7px 12px;border:1px solid #cdd3de;background:#fff;border-radius:6px;cursor:pointer}
+button.pri{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:600}
+button.sm{padding:3px 8px;font-size:12px}
+button:hover{filter:brightness(.96)}
+.emp{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;background:#fafbfc}
+.emp .grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
+.emp .nm{grid-column:1/-1}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.days label{display:flex;align-items:center;gap:4px;margin:0;color:var(--ink);font-size:13px}
+.chk{display:flex;align-items:center;gap:6px;margin:6px 0;color:var(--ink);font-size:13px}
+.note{font-size:12px;color:var(--mut)}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff;max-height:70vh}
+table{border-collapse:separate;border-spacing:0;font-size:12px}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 4px;text-align:center;min-width:46px;white-space:nowrap}
+th.name,td.name{position:sticky;left:0;background:#fff;text-align:left;min-width:150px;z-index:2;font-weight:600}
+thead th{position:sticky;top:0;background:#f0f2f6;z-index:3}
+thead th.name{z-index:4}
+th.sun{color:var(--err)} th.hol{background:#ffe3e0}
+th.out,td.out{opacity:.45}
+td.W{background:var(--ok);color:#1b5e3a;cursor:pointer}
+td.F{background:var(--fol);color:#8a5a00;font-weight:700;cursor:pointer}
+td.C{background:var(--clo);color:#889}
+td.warn{outline:2px solid var(--err);outline-offset:-2px}
+tr.cov td{font-weight:700;background:#f7f8fa}
+tr.cov td.bad{color:#fff;background:var(--err)}
+.legend span{display:inline-block;padding:1px 8px;border-radius:4px;margin-right:6px;font-size:12px}
+.issues{list-style:none;margin:0;padding:0}
+.issues li{padding:6px 8px;border-left:4px solid;margin-bottom:5px;background:#fafbfc;border-radius:4px;font-size:13px}
+.issues .error{border-color:var(--err)} .issues .warn{border-color:#e0a030} .issues .info{border-color:#8aa}
+.sum{width:100%;border-collapse:collapse}
+.sum th,.sum td{min-width:0;text-align:left;padding:4px 6px;border:0;border-bottom:1px solid var(--line);position:static}
+.hol-item{display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0}
+.hol-item span{flex:1}
+details summary{cursor:pointer;font-weight:600}
+@media print{header,#cfg,.noprint{display:none!important}main{display:block;padding:0}.tablewrap{max-height:none;border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Escala 5x2 — Loja de Shopping</h1>
+  <p>Preencha as funcionárias e horários. O programa monta as folgas (2 por semana), cobre domingos e feriados e confere as regras da CLT.</p>
+</header>
+<main>
+<section id="cfg">
+  <div class="card">
+    <h2>1. Período</h2>
+    <label>Mês da escala</label>
+    <input type="month" id="month">
+  </div>
+
+  <div class="card">
+    <h2>2. Funcionárias e horários</h2>
+    <div id="emps"></div>
+    <button id="addEmp">+ Adicionar funcionária</button>
+    <p class="note">Horário = entrada, saída e intervalo (almoço). Se tiver turnos (abertura/fechamento), coloque horários diferentes por pessoa.</p>
+  </div>
+
+  <div class="card">
+    <h2>3. Funcionamento da loja</h2>
+    <label>Dias em que a loja abre</label>
+    <div class="days" id="openDays"></div>
+    <label style="margin-top:10px">Mínimo de pessoas trabalhando por dia</label>
+    <div class="grid4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+      <div><label>Seg–Sex</label><input type="number" min="0" id="rWk"></div>
+      <div><label>Sábado</label><input type="number" min="0" id="rSat"></div>
+      <div><label>Domingo</label><input type="number" min="0" id="rSun"></div>
+      <div><label>Feriado</label><input type="number" min="0" id="rHol"></div>
+    </div>
+    <div class="chk"><input type="checkbox" id="shiftBal"><label for="shiftBal" style="margin:0;color:inherit">Procurar manter pelo menos 1 pessoa de cada turno (abertura/fechamento) todo dia</label></div>
+  </div>
+
+  <div class="card">
+    <h2>4. Regras</h2>
+    <div class="chk"><input type="checkbox" id="art386"><label for="art386" style="margin:0;color:inherit">Mulheres: domingo de folga a cada 2 semanas (art. 386 CLT)</label></div>
+    <p class="note">Sem marcar, vale só a regra geral do comércio: pelo menos 1 domingo de folga a cada 3 semanas (Lei 10.101/2000, art. 6º). A jurisprudência é dividida sobre qual prevalece — marcado é o lado mais seguro. Confira sua convenção coletiva: muitas exigem mais domingos de folga.</p>
+  </div>
+
+  <div class="card">
+    <h2>5. Feriados do período</h2>
+    <div id="hols"></div>
+    <label>Adicionar feriado municipal / data especial</label>
+    <div class="row">
+      <input type="date" id="hDate"><input type="text" id="hName" placeholder="Nome (ex: Aniversário da cidade)">
+      <button id="hAdd" style="flex:0 0 auto">Add</button>
+    </div>
+    <p class="note">Desmarque “abre” nos feriados em que a loja fica fechada. Para abrir em feriado, o comércio exige autorização em convenção coletiva.</p>
+  </div>
+
+  <button class="pri" id="gen" style="width:100%;padding:12px;font-size:15px">Gerar escala</button>
+</section>
+
+<section>
+  <div class="card">
+    <div class="row noprint" style="margin-bottom:10px;align-items:center">
+      <div class="legend"><span style="background:var(--ok)">Trabalha (horário)</span><span style="background:var(--fol)">F = Folga</span><span style="background:var(--clo)">— Loja fechada</span><span style="outline:2px solid var(--err)">Problema</span></div>
+      <div style="flex:0 0 auto;display:flex;gap:6px"><button id="csv">Baixar CSV</button><button id="prt">Imprimir</button></div>
+    </div>
+    <div class="tablewrap"><table id="tbl"></table></div>
+    <p class="note noprint">Clique em uma célula para trocar manualmente Trabalho ⇄ Folga; as conferências se atualizam na hora.</p>
+  </div>
+  <div class="card"><h2>Conferência (CLT / convenção)</h2><ul class="issues" id="issues"></ul></div>
+  <div class="card"><h2>Resumo por funcionária</h2><div id="sum"></div></div>
+  <div class="card">
+    <details><summary>Base legal usada (e limites)</summary>
+    <ul class="note">
+      <li><b>5x2</b> não é regra legal: é arranjo de jornada. Com 44h semanais, são 8h48 por dia em 5 dias (CF art. 7º, XIII; CLT art. 58/59). Máximo 10h/dia com horas extras.</li>
+      <li><b>Descanso semanal remunerado</b>: 24h consecutivas por semana (Lei 605/49; CLT art. 67). O programa nunca deixa passar de 6 dias seguidos de trabalho.</li>
+      <li><b>Intervalo entre jornadas</b>: mínimo de 11h (CLT art. 66). <b>Intervalo na jornada</b>: acima de 6h, mínimo 1h; de 4h a 6h, 15 min (CLT art. 71; redução a 30 min só por negociação coletiva).</li>
+      <li><b>Domingos no comércio</b>: permitidos, respeitada a lei municipal; o repouso deve cair no domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º, parágrafo único).</li>
+      <li><b>Feriados no comércio</b>: trabalho depende de autorização em convenção coletiva (Lei 10.101, art. 6º-A; Portaria MTE 3.665/2023, adiada várias vezes e noticiada como em vigor em 2026). Trabalho em feriado sem folga compensatória é pago em dobro (Súmula 146 TST). Confirme a situação atual no Diário Oficial e com o sindicato.</li>
+      <li><b>Não cobre</b>: banco de horas, regras de cada convenção coletiva (adicional de domingo, folgas extras, limite de domingos por mês), feriados municipais que você não cadastrar, histórico de meses anteriores (o primeiro domingo do mês parte do zero) e portarias do shopping. Isto é apoio operacional, não parecer jurídico.</li>
+    </ul></details>
+  </div>
+</section>
+</main>
+
+<script>
+(function(){
+'use strict';
+const DOW=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const KEY='escala5x2.v1';
+const pad=n=>String(n).padStart(2,'0');
+const fk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pk=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const tm=s=>{const [h,m]=(s||'0:0').split(':').map(Number);return h*60+m};
+const fmtH=s=>{const [h,m]=s.split(':');return m==='00'?Number(h)+'h':Number(h)+'h'+m};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDur=min=>{const h=Math.floor(min/60),m=min%60;return h+'h'+(m?pad(m):'')};
+
+const defaults=()=>{const t=new Date();return{
+  month:t.getFullYear()+'-'+pad(t.getMonth()+1),
+  emps:[
+    {id:1,name:'Funcionária 1',sex:'F',start:'10:00',end:'19:48',brk:60},
+    {id:2,name:'Funcionária 2',sex:'F',start:'10:00',end:'19:48',brk:60},
+    {id:3,name:'Funcionária 3',sex:'F',start:'12:12',end:'22:00',brk:60},
+    {id:4,name:'Funcionária 4',sex:'F',start:'12:12',end:'22:00',brk:60},
+    {id:5,name:'Funcionário 5',sex:'M',start:'12:12',end:'22:00',brk:60}],
+  open:[true,true,true,true,true,true,true],
+  req:{wk:2,sat:3,sun:3,hol:3},
+  shiftBal:true,art386:true,
+  holOpen:{},customHol:[],
+  sched:null,nextId:6};};
+let S=load();
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.emps)return j}catch(e){}return defaults()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---------- datas, feriados ---------- */
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return new Date(y,mo-1,da)}
+function nationalHolidays(y){
+  const r={};const add=(d,n)=>{r[fk(d)]=n};
+  add(new Date(y,0,1),'Confraternização Universal');
+  add(addDays(easter(y),-2),'Sexta-feira Santa');
+  add(new Date(y,3,21),'Tiradentes');
+  add(new Date(y,4,1),'Dia do Trabalho');
+  add(new Date(y,8,7),'Independência');
+  add(new Date(y,9,12),'N. Sra. Aparecida');
+  add(new Date(y,10,2),'Finados');
+  add(new Date(y,10,15),'Proclamação da República');
+  add(new Date(y,10,20),'Consciência Negra');
+  add(new Date(y,11,25),'Natal');
+  return r;}
+function period(){
+  const [y,m]=S.month.split('-').map(Number);
+  const first=new Date(y,m-1,1),last=new Date(y,m,0);
+  const start=addDays(first,-((first.getDay()+6)%7));       // segunda
+  const end=addDays(last,(7-last.getDay())%7);               // domingo
+  const days=[];for(let d=start;d<=end;d=addDays(d,1))days.push(new Date(d));
+  const weeks=[];for(let i=0;i<days.length;i+=7)weeks.push(days.slice(i,i+7));
+  return{first,last,days,weeks,inMonth:d=>d>=first&&d<=last};}
+function holidayMap(P){
+  const map={};const years=new Set(P.days.map(d=>d.getFullYear()));
+  years.forEach(y=>Object.assign(map,nationalHolidays(y)));
+  S.customHol.forEach(h=>{map[h.date]=h.name});
+  return map;}
+function dayInfo(d,hmap){
+  const k=fk(d),dow=d.getDay(),hol=hmap[k]!==undefined;
+  const holOpen=hol?(S.holOpen[k]!==false):false;
+  const closed=hol?!holOpen:!S.open[dow];
+  const req=closed?0:hol?S.req.hol:dow===0?S.req.sun:dow===6?S.req.sat:S.req.wk;
+  return{k,dow,hol,holName:hmap[k],closed,req:Math.min(req,S.emps.length),isHolOpen:hol&&holOpen};}
+
+/* ---------- avaliação ---------- */
+function shiftKey(e){return e.start+'-'+e.end}
+function evaluate(sched,P,hmap){
+  const issues=[],bad={};                      // bad[empId][dateKey]
+  let total=0;
+  const mark=(id,k)=>{(bad[id]=bad[id]||{})[k]=1};
+  const info=P.days.map(d=>dayInfo(d,hmap));
+  const emps=S.emps;
+  const keys={};emps.forEach(e=>{keys[shiftKey(e)]=(keys[shiftKey(e)]||0)+1});
+  const sunW={},holW={};
+  emps.forEach(e=>{
+    const sc=sched[e.id]||{};let run=0,sunRun=0;sunW[e.id]=0;holW[e.id]=0;
+    P.days.forEach((d,i)=>{
+      const inf=info[i],v=sc[inf.k];
+      const works=v==='W';
+      if(works){run++;
+        if(run>6){issues.push({l:'error',t:`${e.name}: ${run} dias seguidos de trabalho até ${fmtBR(d)} (máx. 6 – DSR, art. 67 CLT).`});mark(e.id,inf.k);total+=10000}
+      }else run=0;
+      if(d.getDay()===0){
+        if(works){sunRun++;sunW[e.id]++;
+          if(sunRun>=3){issues.push({l:'error',t:`${e.name}: trabalhou 3 domingos seguidos (até ${fmtBR(d)}). Exige 1 folga em domingo a cada 3 semanas (Lei 10.101, art. 6º).`});mark(e.id,inf.k);total+=10000}
+          else if(sunRun>=2&&S.art386&&e.sex==='F'){issues.push({l:'error',t:`${e.name}: 2 domingos seguidos (até ${fmtBR(d)}). Mulheres: revezamento quinzenal (art. 386 CLT).`});mark(e.id,inf.k);total+=10000}
+        }else sunRun=0;
+      }
+      if(works&&inf.isHolOpen){holW[e.id]++;
+        issues.push({l:'info',t:`${e.name} trabalha em ${fmtBR(d)} (${inf.holName}). Precisa de previsão em convenção coletiva; pagar em dobro ou dar folga compensatória.`})}
+    });
+    // semana: nº de folgas
+    P.weeks.forEach(w=>{
+      const offs=w.filter(d=>sc[fk(d)]!=='W').length;
+      const closedNH=w.filter(d=>{const i=dayInfo(d,hmap);return i.closed&&!i.hol}).length;
+      if(offs<1){issues.push({l:'error',t:`${e.name}: semana de ${fmtBR(w[0])} sem nenhuma folga (DSR).`});total+=10000}
+      else if(offs>2&&!w.some(d=>dayInfo(d,hmap).closed)){issues.push({l:'warn',t:`${e.name}: ${offs} folgas na semana de ${fmtBR(w[0])} (esperado 5x2 = 2).`});total+=50}
+    });
+  });
+  // cobertura
+  P.days.forEach((d,i)=>{
+    const inf=info[i];if(inf.closed)return;
+    let n=0;const byKey={};
+    emps.forEach(e=>{if((sched[e.id]||{})[inf.k]==='W'){n++;byKey[shiftKey(e)]=(byKey[shiftKey(e)]||0)+1}});
+    if(n<inf.req){issues.push({l:'warn',t:`${fmtBR(d)} (${DOW[inf.dow]}${inf.hol?' – '+inf.holName:''}): ${n} trabalhando, mínimo ${inf.req}.`});total+=(inf.req-n)*500;(bad._cov=bad._cov||{})[inf.k]=1}
+    if(S.shiftBal){Object.keys(keys).forEach(kk=>{if(keys[kk]>=3&&!byKey[kk]){issues.push({l:'warn',t:`${fmtBR(d)}: nenhum funcionário do turno ${kk.replace('-',' às ')}.`});total+=30}})}
+  });
+  // justiça
+  const sv=Object.values(sunW),hv=Object.values(holW);
+  const variance=a=>{if(!a.length)return 0;const m=a.reduce((x,y)=>x+y,0)/a.length;return a.reduce((x,y)=>x+(y-m)*(y-m),0)/a.length};
+  total+=variance(sv)*20+variance(hv)*20;
+  return{issues,bad,total,sunW,holW,info};
+}
+const fmtBR=d=>pad(d.getDate())+'/'+pad(d.getMonth()+1);
+
+function staticChecks(){
+  const out=[];
+  S.emps.forEach(e=>{
+    const s=tm(e.start),f=tm(e.end),b=Number(e.brk)||0,gross=f-s,net=gross-b;
+    if(!e.name.trim())out.push({l:'error',t:'Há funcionária sem nome.'});
+    if(f<=s){out.push({l:'error',t:`${e.name}: saída deve ser depois da entrada.`});return}
+    if(net>600)out.push({l:'error',t:`${e.name}: jornada líquida de ${fmtDur(net)} passa de 10h/dia (art. 59 CLT).`});
+    else if(net>528)out.push({l:'warn',t:`${e.name}: jornada de ${fmtDur(net)}/dia acima de 8h48 – cada dia tem hora extra ou precisa de acordo de compensação.`});
+    if(net*5>44*60)out.push({l:'warn',t:`${e.name}: ${fmtDur(net*5)} por semana (5 dias) ultrapassa 44h – hora extra ou banco de horas por acordo.`});
+    else if(net*5<44*60)out.push({l:'info',t:`${e.name}: ${fmtDur(net*5)} por semana (abaixo das 44h legais; ok se o contrato prevê menos).`});
+    if(gross>360&&b<60)out.push({l:'error',t:`${e.name}: jornada acima de 6h exige intervalo de 1h (reduzir a 30 min só com convenção coletiva).`});
+    else if(gross>240&&gross<=360&&b<15)out.push({l:'error',t:`${e.name}: jornada de 4h a 6h exige intervalo mínimo de 15 min.`});
+    if(b>120)out.push({l:'warn',t:`${e.name}: intervalo de ${b} min acima de 2h exige acordo escrito.`});
+    const rest=24*60-f+s;
+    if(rest<660)out.push({l:'error',t:`${e.name}: só ${fmtDur(rest)} entre saída e a entrada do dia seguinte (mínimo 11h – art. 66 CLT).`});
+  });
+  return out;}
+
+/* ---------- geração ---------- */
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function combos(arr,k){const r=[];(function rec(i,cur){if(cur.length===k){r.push(cur.slice());return}for(let j=i;j<arr.length;j++){cur.push(arr[j]);rec(j+1,cur);cur.pop()}})(0,[]);return r}
+function attempt(P,hmap,winf){
+  const N=S.emps.length,sched={},st={};
+  S.emps.forEach(e=>{sched[e.id]={};st[e.id]={run:0,sunRun:0,sunW:0,holW:0}});
+  P.weeks.forEach((w,wi)=>{
+    const infos=w.map(d=>dayInfo(d,hmap));
+    const openIdx=[];infos.forEach((x,i)=>{if(!x.closed)openIdx.push(i)});
+    const closedCount=7-openIdx.length,closedNH=infos.filter(x=>x.closed&&!x.hol).length;
+    let need=Math.max(2-closedCount,closedNH>0?0:1);
+    need=Math.min(need,openIdx.length);
+    const cands=combos(openIdx,need);
+    const offs=new Array(7).fill(0);
+    shuffle(S.emps).forEach(e=>{
+      const s=st[e.id];let best=null,bc=Infinity;
+      cands.forEach(c=>{
+        let cost=Math.random()*0.8;
+        c.forEach(i=>{const slack=N-infos[i].req,o=offs[i]+1;
+          const over=Math.max(0,o-slack);
+          cost+=over*over*120+(over>0?0:Math.pow(o/(slack+1),2)*6)});
+        let run=s.run,sunRun=s.sunRun;
+        for(let i=0;i<7;i++){
+          const x=infos[i],off=x.closed||c.includes(i);
+          if(!off){run++;if(run>6)cost+=10000}else run=0;
+          if(x.dow===0){
+            if(!off){if(sunRun>=2)cost+=10000;if(S.art386&&e.sex==='F'&&sunRun>=1)cost+=10000;cost+=15*s.sunW}
+          }
+          if(!off&&x.isHolOpen)cost+=15*s.holW;
+        }
+        if(c.length===2&&Math.abs(c[0]-c[1])!==1)cost+=4;
+        if(cost<bc){bc=cost;best=c}
+      });
+      // aplicar
+      for(let i=0;i<7;i++){
+        const x=infos[i],k=x.k;
+        if(x.closed){sched[e.id][k]='C';s.run=0;if(x.dow===0)s.sunRun=0}
+        else if(best.includes(i)){sched[e.id][k]='F';offs[i]++;s.run=0;if(x.dow===0)s.sunRun=0}
+        else{sched[e.id][k]='W';s.run++;if(x.dow===0){s.sunRun++;s.sunW++}if(x.isHolOpen)s.holW++}
+      }
+    });
+  });
+  return sched;}
+function generate(){
+  if(!S.emps.length){alert('Cadastre ao menos uma funcionária.');return}
+  const P=period(),hmap=holidayMap(P);
+  let best=null,bs=Infinity;
+  for(let a=0;a<400;a++){
+    const sc=attempt(P,hmap);
+    const ev=evaluate(sc,P,hmap);
+    if(ev.total<bs){bs=ev.total;best=sc;if(bs<1)break}
+  }
+  S.sched=best;save();render();}
+
+/* ---------- interface ---------- */
+function renderCfg(){
+  document.getElementById('month').value=S.month;
+  const box=document.getElementById('emps');box.innerHTML='';
+  S.emps.forEach((e,i)=>{
+    const d=document.createElement('div');d.className='emp';
+    d.innerHTML=`<div class="grid">
+      <div class="nm"><label>Nome</label><div class="row"><input type="text" data-f="name" value="${esc(e.name)}"><button class="sm" data-del="${i}" style="flex:0 0 auto" title="Remover">✕</button></div></div>
+      <div><label>Sexo</label><select data-f="sex"><option value="F"${e.sex==='F'?' selected':''}>F</option><option value="M"${e.sex==='M'?' selected':''}>M</option></select></div>
+      <div><label>Entrada</label><input type="time" data-f="start" value="${e.start}"></div>
+      <div><label>Saída</label><input type="time" data-f="end" value="${e.end}"></div>
+      <div><label>Interv. (min)</label><input type="number" min="0" step="5" data-f="brk" value="${e.brk}"></div></div>`;
+    d.querySelectorAll('[data-f]').forEach(inp=>inp.addEventListener('change',()=>{e[inp.dataset.f]=inp.dataset.f==='brk'?Number(inp.value):inp.value;S.sched=null;save();render()}));
+    d.querySelector('[data-del]').addEventListener('click',()=>{S.emps.splice(i,1);S.sched=null;save();renderCfg();render()});
+    box.appendChild(d);});
+  const od=document.getElementById('openDays');od.innerHTML='';
+  [1,2,3,4,5,6,0].forEach(i=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" ${S.open[i]?'checked':''}> ${DOW[i]}`;
+    l.querySelector('input').addEventListener('change',ev=>{S.open[i]=ev.target.checked;S.sched=null;save();render()});od.appendChild(l)});
+  [['rWk','wk'],['rSat','sat'],['rSun','sun'],['rHol','hol']].forEach(([id,k])=>{const el=document.getElementById(id);el.value=S.req[k];el.onchange=()=>{S.req[k]=Math.max(0,Number(el.value)||0);S.sched=null;save();render()}});
+  document.getElementById('shiftBal').checked=S.shiftBal;document.getElementById('art386').checked=S.art386;
+  renderHols();}
+function renderHols(){
+  const P=period(),hmap=holidayMap(P),box=document.getElementById('hols');box.innerHTML='';
+  const ks=Object.keys(hmap).filter(k=>{const d=pk(k);return d>=P.days[0]&&d<=P.days[P.days.length-1]}).sort();
+  if(!ks.length){box.innerHTML='<p class="note">Nenhum feriado no período.</p>'}
+  ks.forEach(k=>{const d=pk(k),div=document.createElement('div');div.className='hol-item';
+    const cust=S.customHol.findIndex(h=>h.date===k);
+    div.innerHTML=`<span>${fmtBR(d)} ${DOW[d.getDay()]} – ${esc(hmap[k])}</span><label style="margin:0;color:inherit"><input type="checkbox" ${S.holOpen[k]!==false?'checked':''}> abre</label>${cust>=0?'<button class="sm" title="Remover">✕</button>':''}`;
+    div.querySelector('input').addEventListener('change',ev=>{S.holOpen[k]=ev.target.checked;S.sched=null;save();render()});
+    const b=div.querySelector('button');if(b)b.addEventListener('click',()=>{S.customHol.splice(cust,1);S.sched=null;save();renderHols();render()});
+    box.appendChild(div)});}
+
+function render(){
+  const P=period(),hmap=holidayMap(P),tbl=document.getElementById('tbl');
+  const sc=S.sched;
+  let ev=sc?evaluate(sc,P,hmap):null;
+  let h='<thead><tr><th class="name">Funcionária</th>';
+  P.days.forEach(d=>{const inf=dayInfo(d,hmap);h+=`<th class="${d.getDay()===0?'sun ':''}${inf.hol?'hol ':''}${P.inMonth(d)?'':'out'}" title="${inf.hol?esc(inf.holName):''}">${DOW[d.getDay()]}<br>${pad(d.getDate())}/${pad(d.getMonth()+1)}${inf.hol?'<br>★':''}</th>`});
+  h+='</tr></thead><tbody>';
+  S.emps.forEach(e=>{
+    h+=`<tr><td class="name">${esc(e.name)}<div class="note" style="font-weight:400">${e.start}–${e.end}</div></td>`;
+    P.days.forEach(d=>{const inf=dayInfo(d,hmap),v=sc?(sc[e.id]||{})[inf.k]:null,o=P.inMonth(d)?'':' out';
+      if(!sc){h+=`<td class="${inf.closed?'C':''}${o}">${inf.closed?'—':''}</td>`;return}
+      const w=ev.bad[e.id]&&ev.bad[e.id][inf.k]?' warn':'';
+      if(v==='C')h+=`<td class="C${o}">—</td>`;
+      else if(v==='F')h+=`<td class="F${o}${w}" data-e="${e.id}" data-k="${inf.k}">F</td>`;
+      else h+=`<td class="W${o}${w}" data-e="${e.id}" data-k="${inf.k}">${fmtH(e.start)}<br>${fmtH(e.end)}</td>`;});
+    h+='</tr>';});
+  if(sc){h+='<tr class="cov"><td class="name">Trabalhando / mínimo</td>';
+    P.days.forEach((d,i)=>{const inf=ev.info[i];
+      if(inf.closed){h+='<td>—</td>';return}
+      const n=S.emps.filter(e=>sc[e.id][inf.k]==='W').length;
+      h+=`<td class="${n<inf.req?'bad':''}">${n}/${inf.req}</td>`});
+    h+='</tr>';}
+  tbl.innerHTML=h+'</tbody>';
+  tbl.querySelectorAll('td[data-e]').forEach(td=>td.addEventListener('click',()=>{
+    const id=Number(td.dataset.e),k=td.dataset.k;S.sched[id][k]=S.sched[id][k]==='W'?'F':'W';save();render()}));
+  // conferência
+  const list=document.getElementById('issues');
+  const all=staticChecks().concat(ev?ev.issues:[]);
+  const order={error:0,warn:1,info:2};all.sort((a,b)=>order[a.l]-order[b.l]);
+  const errs=all.filter(x=>x.l==='error').length;
+  let head='';
+  if(!sc)head='<li class="info">Clique em <b>Gerar escala</b> para montar as folgas.</li>';
+  else if(!errs&&!all.some(x=>x.l==='warn'))head='<li style="border-color:#2e8b57"><b>Nenhum problema encontrado</b> nas regras verificadas.</li>';
+  const seen=new Set();
+  list.innerHTML=head+all.filter(x=>{const t=x.l+x.t;if(seen.has(t))return false;seen.add(t);return true}).map(x=>`<li class="${x.l}">${esc(x.t)}</li>`).join('');
+  // resumo
+  const sum=document.getElementById('sum');
+  if(!sc){sum.innerHTML='';return}
+  let t='<table class="sum"><tr><th>Nome</th><th>Dias trab.</th><th>Folgas</th><th>Domingos trab.</th><th>Feriados trab.</th><th>Horas no período*</th></tr>';
+  S.emps.forEach(e=>{
+    const net=tm(e.end)-tm(e.start)-(Number(e.brk)||0);
+    const mDays=P.days.filter(d=>P.inMonth(d));
+    const wd=mDays.filter(d=>sc[e.id][fk(d)]==='W').length;
+    const offs=mDays.filter(d=>sc[e.id][fk(d)]==='F').length;
+    const sd=mDays.filter(d=>d.getDay()===0&&sc[e.id][fk(d)]==='W').length;
+    const hd=mDays.filter(d=>sc[e.id][fk(d)]==='W'&&dayInfo(d,hmap).isHolOpen).length;
+    t+=`<tr><td>${esc(e.name)}</td><td>${wd}</td><td>${offs}</td><td>${sd}</td><td>${hd}</td><td>${fmtDur(wd*net)}</td></tr>`});
+  sum.innerHTML=t+'</table><p class="note">*Só os dias do mês selecionado, horas líquidas (sem intervalo).</p>';
+}
+
+function csv(){
+  const P=period(),hmap=holidayMap(P);if(!S.sched){alert('Gere a escala primeiro.');return}
+  const rows=[['Funcionária'].concat(P.days.map(d=>DOW[d.getDay()]+' '+fmtBR(d)))];
+  S.emps.forEach(e=>rows.push([e.name].concat(P.days.map(d=>{const v=S.sched[e.id][fk(d)];return v==='W'?e.start+'-'+e.end:v==='F'?'FOLGA':'FECHADO'}))));
+  const txt=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+txt],{type:'text/csv;charset=utf-8'}));
+  a.download='escala-5x2-'+S.month+'.csv';a.click();}
+
+/* ---------- eventos ---------- */
+document.getElementById('month').addEventListener('change',e=>{if(!e.target.value)return;S.month=e.target.value;S.sched=null;save();renderHols();render()});
+document.getElementById('addEmp').addEventListener('click',()=>{const id=S.nextId++;S.emps.push({id,name:'Funcionária '+id,sex:'F',start:'10:00',end:'19:48',brk:60});S.sched=null;save();renderCfg();render()});
+document.getElementById('gen').addEventListener('click',generate);
+document.getElementById('csv').addEventListener('click',csv);
+document.getElementById('prt').addEventListener('click',()=>window.print());
+document.getElementById('shiftBal').addEventListener('change',e=>{S.shiftBal=e.target.checked;S.sched=null;save();render()});
+document.getElementById('art386').addEventListener('change',e=>{S.art386=e.target.checked;S.sched=null;save();render()});
+document.getElementById('hAdd').addEventListener('click',()=>{const d=document.getElementById('hDate').value,n=document.getElementById('hName').value.trim()||'Data especial';if(!d)return;S.customHol.push({date:d,name:n});S.sched=null;save();document.getElementById('hDate').value='';document.getElementById('hName').value='';renderHols();render()});
+window.__escala={generate,S:()=>S,period,holidayMap,evaluate,setState:x=>{S=x}};
+renderCfg();render();
+})();
+</script>
+</body>
+</html>
