@@ -24,7 +24,17 @@ const PAPEIS=[
  ["processos_uniao",/processos e creditos contra a uniao/,"12","Processos e créditos contra a União"],
  ["certificacao",/certificacao de saldos/,"13","Certificação do contador (prejuízo fiscal e base negativa)"],
  ["inscricoes",/relacao das inscricoes/,"14","Relação das inscrições incluídas"]];
-const EXTRAS_PGFN=["Sentença de falência","Termo de compromisso da administradora judicial","Decisão do juízo que autorizou a transação","Decisão que autorizou a continuação das atividades (se a ECD registra operação após a quebra)","Composição de cada inscrição (principal, multa, juros, encargo) emitida no Regularize","Balanço e DRE especiais com data-base de 30/11/2026","Laudo de avaliação dos bens (substitui a estimativa de 10%)","Instrumento de compromisso do aporte de terceiros"];
+const EXTRAS_PGFN=[
+ {desc:"Sentença de falência",re:/senten[cç]a/,re2:/fal[eê]ncia/,nome:/senten[cç]a/},
+ {desc:"Termo de compromisso da administradora judicial",re:/termo de compromisso/,nome:/compromisso/},
+ {desc:"Decisão do juízo que autorizou a transação",re:/autoriz/,re2:/transa[cç]/,nome:/autoriza|decis/},
+ {desc:"Decisão que autorizou a continuação das atividades (se a ECD registra operação após a quebra)",re:/continua[cç][aã]o/,re2:/atividade/,nome:/continua/},
+ {desc:"Composição de cada inscrição (principal, multa, juros, encargo) emitida no Regularize",papel:"composicao",nome:/composi/},
+ {desc:"Balanço e DRE especiais com data-base de 30/11/2026",re:/balan[cç]o/,re2:/30\/11\/2026/,nome:/balanco|balancete/},
+ {desc:"Laudo de avaliação dos bens (substitui a estimativa de 10%)",re:/laudo/,re2:/avalia/,nome:/laudo/},
+ {desc:"Instrumento de compromisso do aporte de terceiros",re:/aporte/,re2:/compromisso|garantia|fian[cç]a/,nome:/aporte/}];
+function detectarExtra(e,arqs){for(const a of arqs){if(a.oculto)continue;if(e.papel&&a.papel===e.papel)return a.nomeCurto;if(a.papel&&a.papel!=="composicao")continue;
+  if(e.nome&&e.nome.test(sa(a.nomeCurto)))return a.nomeCurto;if(a.linhas&&e.re){const t=sa(a.linhas.slice(0,60).join(" ")).slice(0,4000);if(e.re.test(t)&&(!e.re2||e.re2.test(t)))return a.nomeCurto}}return null}
 const IMP={arqs:[],S:null,R:null};
 
 /* ---------- leitores ---------- */
@@ -64,6 +74,14 @@ async function lerXlsx(buf){const z=await lerZip(buf),ss=[],sst=await z.txt("xl/
   abas.push({nome:s.getAttribute("name"),rows})}
  return{tipo:"xlsx",abas,texto:abas.map(a=>"## "+a.nome+"\n"+a.rows.map(r=>[...r].map(x=>x==null?"":x).join("\t")).join("\n")).join("\n")}}
 function splitCsv(l){const d=[";","\t",","].map(x=>[x,l.split(x).length]).sort((a,b)=>b[1]-a[1])[0][0];const o=[];let cur="",q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===d&&!q){o.push(cur);cur=""}else cur+=ch}o.push(cur);return o}
+async function lerPdf(buf){if(typeof pdfjsLib==="undefined")throw new Error("leitor de PDF indisponível");
+ if(!lerPdf.url)lerPdf.url=URL.createObjectURL(new Blob([unb64(PDF_WORKER_B64)],{type:"text/javascript"}));pdfjsLib.GlobalWorkerOptions.workerSrc=lerPdf.url;
+ const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0)),isEvalSupported:false}).promise,N=Math.min(doc.numPages,400),linhas=[];let chars=0;
+ for(let pn=1;pn<=N;pn++){const pg=await doc.getPage(pn),tc=await pg.getTextContent(),its=tc.items.filter(i=>i.str!==undefined&&i.str!=="").map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width||0}));its.forEach(i=>chars+=i.s.length);
+  its.sort((a,b)=>b.y-a.y||a.x-b.x);const grupos=[];for(const i of its){const g=grupos.find(g=>Math.abs(g.y-i.y)<=3);if(g)g.it.push(i);else grupos.push({y:i.y,it:[i]})}
+  grupos.sort((a,b)=>b.y-a.y);for(const g of grupos){g.it.sort((a,b)=>a.x-b.x);let l="",fim=null;for(const i of g.it){if(fim!=null){const gap=i.x-fim;l+=gap>7?"\t":(gap>0.8?" ":"")}l+=i.s;fim=i.x+i.w}linhas.push(l.trim())}}
+ const tabelas=[];let cur=[];for(const l of linhas){if(l.includes("\t"))cur.push(l.split("\t").map(x=>x.trim()));else{if(cur.length)tabelas.push(cur);cur=[]}}if(cur.length)tabelas.push(cur);
+ return{tipo:"pdf",linhas,tabelas,cabecalho:"",texto:linhas.join("\n"),paginas:doc.numPages,semTexto:chars<20*Math.max(1,N),nota:doc.numPages+" pág."+(doc.numPages>N?" (lidas "+N+")":"")}}
 function classificar(a){
  if(a.abas){const n=a.abas.map(x=>sa(x.nome));if(n.includes("premissas")&&n.some(x=>x.includes("fluxo")))return"fluxo_xlsx";
   return lerComposicao(a)?"composicao":null}
@@ -73,10 +91,11 @@ function classificar(a){
  return null}
 async function lerArquivo(f){const a={nome:f.webkitRelativePath||f.name,nomeCurto:f.name,tam:f.size,ext:(f.name.split(".").pop()||"").toLowerCase(),status:"",papel:null};
  if(/^~\$/.test(f.name)||/^\.|^thumbs\.db$/i.test(f.name)){a.status="ignorado (arquivo temporário do Office/sistema)";a.oculto=true;return a}
- if(["pdf","jpg","jpeg","png","tif","tiff","gif","heic","zip","rar","mp4","mp3","eml","msg"].includes(a.ext)){a.status="só listado (."+a.ext+" não é lido offline; anexe ao dossiê, aba Documentos)";return a}
+ if(["jpg","jpeg","png","tif","tiff","gif","heic","zip","rar","mp4","mp3","eml","msg"].includes(a.ext)){a.status="só listado (imagem/arquivo ."+a.ext+" não é lido offline; anexe ao dossiê, aba Documentos)";return a}
  if(f.size>LIM_LER){a.status="ignorado ("+(f.size/1048576).toFixed(0)+" MB: grande demais para ler no navegador)";return a}
  try{const buf=await f.arrayBuffer();a.buf=buf;
-  if(a.ext==="docx"){Object.assign(a,await lerDocx(buf));a.status="lido"}
+  if(a.ext==="pdf"){const r=await lerPdf(buf);Object.assign(a,r);if(r.semTexto){a.status="PDF sem texto (digitalizado): não lido — OCR não existe offline; anexe ao dossiê";a.linhas=null}else a.status="lido"}
+  else if(a.ext==="docx"){Object.assign(a,await lerDocx(buf));a.status="lido"}
   else if(a.ext==="xlsx"){Object.assign(a,await lerXlsx(buf));a.status="lido"}
   else if(["csv","txt","tsv","json","md"].includes(a.ext)){a.texto=new TextDecoder("utf-8").decode(buf);a.tipo=a.ext;a.linhas=a.texto.split(/\r?\n/);a.status="lido"}
   else a.status="ignorado (formato não suportado: ."+a.ext+"; salve como .docx/.xlsx)"}
@@ -89,11 +108,15 @@ const natNorm=s=>{s=sa(s);return/previd/.test(s)?"prev":/nao\s*trib/.test(s)?"na
 const NATROT={prev:"Previdenciária",trib:"Tributária",nao:"Não tributária"};
 const EXECRE=/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/;
 function extrInscricoes(arqs){const insc=[],resumo={};
- const docs=arqs.filter(a=>a.tabelas&&a.papel==="inscricoes");const fonte=docs.length?docs:arqs.filter(a=>a.tabelas);
+ const docs=arqs.filter(a=>a.tabelas&&a.papel==="inscricoes");const fonte=docs.length?docs:arqs.filter(a=>a.tabelas||a.linhas);
  for(const a of fonte)for(const t of a.tabelas)for(const r of t){const c=r.map(x=>x.trim());if(!c.length)continue;const ult=c[c.length-1];
   if(c.length>=5&&/^\d+$/.test(c[0])&&natNorm(c[2])&&MONST.test(ult)){
    const ex=c.slice(3,-1).join(" ").match(EXECRE);insc.push({n:+c[0],num:c[1],nat:natNorm(c[2]),data:c[3],exec:ex?ex[0]:null,valor:nBR(ult),arq:a.nomeCurto})}
   else if(c.length===3&&/^(previd|tribut|nao tribut|total)/.test(sa(c[0]))&&/^\d+$/.test(c[1])&&MONST.test(c[2])){const k=/^total/.test(sa(c[0]))?"total":natNorm(c[0]);resumo[k]={qtd:+c[1],valor:nBR(c[2])}}}
+ if(!insc.length){const RX=/^\s*(\d{1,3})\s+(.+?)\s+(Previdenci[aá]ria|Tribut[aá]ria|N[aã]o Tribut[aá]ria)\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/i,RS=/^(Previdenci[aá]ria|Tribut[aá]ria|N[aã]o Tribut[aá]ria|Total)\s+(\d+)\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/i;
+  for(const a of fonte)for(const l0 of a.linhas||[]){const l=l0.replace(/\t/g," ").replace(/\s+/g," "),m=l.match(RX);
+   if(m){const ex=m[5].match(EXECRE);insc.push({n:+m[1],num:m[2],nat:natNorm(m[3]),data:m[4],exec:ex?ex[0]:null,valor:nBR(m[6]),arq:a.nomeCurto})}
+   else{const r=l.match(RS);if(r)resumo[/^total/i.test(r[1])?"total":natNorm(r[1])]={qtd:+r[2],valor:nBR(r[3])}}}}
  return{insc,resumo}}
 function linhaVal(a,re){if(!a||!a.linhas)return null;for(const l of a.linhas){if(re.test(sa(l))){const v=monLast(l);if(v!=null)return v}}return null}
 function extrRequerimento(a){if(!a)return null;const tx=a.linhas.join(" ").replace(/\s+/g," "),X={};
@@ -105,12 +128,19 @@ function extrRequerimento(a){if(!a)return null;const tx=a.linhas.join(" ").repla
  m=tx.match(/(\d+) inscri[cç][oõ]es relacionadas/);if(m)X.qtd=+m[1];
  m=tx.match(/falência decretada em (\d{2}\/\d{2}\/\d{4}) nos autos ([\d.\-]+)/);if(m){X.falenciaData=m[1];X.falenciaAutos=m[2]}
  return X}
-function extrExecucoes(a){const r={};let total=null;if(!a||!a.tabelas)return{ex:r,total};
+function extrExecucoes(a){const r={};let total=null;if(!a||!(a.tabelas||a.linhas))return{ex:r,total};
+for(const l of a.linhas||[]){const m=l.replace(/\t/g," ").replace(/\s+/g," ").match(/^(\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}) (\d+) (\d{1,3}(?:\.\d{3})*,\d{2})$/);if(m)r[m[1]]={qtd:+m[2],valor:nBR(m[3])};const t2=l.replace(/\t/g," ").replace(/\s+/g," ").match(/^total ajuizado (\d+) (\d{1,3}(?:\.\d{3})*,\d{2})$/i);if(t2)total={qtd:+t2[1],valor:nBR(t2[2])}}
+ if(Object.keys(r).length)return{ex:r,total};
  for(const t of a.tabelas)for(const c of t){if(c.length===3&&EXECRE.test(c[0])&&/^\d+$/.test(c[1])&&MONST.test(c[2]))r[c[0].match(EXECRE)[0]]={qtd:+c[1],valor:nBR(c[2])};
   else if(c.length===3&&/^total ajuizado/.test(sa(c[0]))&&MONST.test(c[2]))total={qtd:+c[1],valor:nBR(c[2])}}
  return{ex:r,total}}
-function extrCredores(a){if(!a||!a.tabelas)return null;for(const t of a.tabelas)for(const c of t){const j=c.join(" ");if(/pgfn/i.test(j)){const m=j.match(/(\d+)\s*inscri/i),v=c.map(x=>MONST.test(x.trim())?nBR(x.trim()):null).filter(x=>x!=null)[0];if(m&&v!=null)return{qtd:+m[1],valor:v}}}return null}
-function extrCertificacao(a){if(!a||!a.tabelas)return null;const X={};for(const t of a.tabelas)for(const c of t){const l=sa(c[0]||"");const v=c.map(x=>MONST.test(x.trim())?nBR(x.trim()):null).filter(x=>x!=null);
+function valoresLinha(l){return(l.match(/\d{1,3}(?:\.\d{3})*,\d{2}/g)||[]).map(nBR)}
+function extrCredores(a){const r=extrCredoresT(a);if(r||!a||!a.linhas)return r;for(const l of a.linhas){if(/pgfn/i.test(l)){const m=l.match(/(\d+)\s*inscri/i),v=valoresLinha(l)[0];if(m&&v!=null)return{qtd:+m[1],valor:v}}}return null}
+function extrCredoresT(a){if(!a||!a.tabelas)return null;for(const t of a.tabelas)for(const c of t){const j=c.join(" ");if(/pgfn/i.test(j)){const m=j.match(/(\d+)\s*inscri/i),v=c.map(x=>MONST.test(x.trim())?nBR(x.trim()):null).filter(x=>x!=null)[0];if(m&&v!=null)return{qtd:+m[1],valor:v}}}return null}
+function extrCertificacao(a){const r=extrCertificacaoT(a);if(r||!a||!a.linhas)return r;const X={};for(const l0 of a.linhas){const l=sa(l0),v=valoresLinha(l0);if(!v.length)continue;
+ if(/^prejuizo fiscal/.test(l)){X.pf=v[0];X.pfCred=v[v.length-1]}else if(/^base de calculo negativa/.test(l)){X.bcn=v[0];X.bcnCred=v[v.length-1]}else if(/^utilizado na proposta/.test(l))X.usado=v[v.length-1];else if(/^total disponivel/.test(l))X.total=v[v.length-1]}
+ return X.pf!=null?X:null}
+function extrCertificacaoT(a){if(!a||!a.tabelas)return null;const X={};for(const t of a.tabelas)for(const c of t){const l=sa(c[0]||"");const v=c.map(x=>MONST.test(x.trim())?nBR(x.trim()):null).filter(x=>x!=null);
  if(/^prejuizo fiscal/.test(l)&&v.length){X.pf=v[0];X.pfCred=v[v.length-1]}else if(/^base de calculo negativa/.test(l)&&v.length){X.bcn=v[0];X.bcnCred=v[v.length-1]}else if(/^utilizado na proposta/.test(l)&&v.length)X.usado=v[v.length-1];else if(/^total disponivel/.test(l)&&v.length)X.total=v[v.length-1]}
  return X.pf!=null?X:null}
 function extrSituacao(a){if(!a||!a.linhas)return null;const X={},g=re=>linhaVal(a,re);
@@ -131,10 +161,18 @@ function lerComposicao(a){const rows=a.abas?a.abas.flatMap(x=>x.rows.map(r=>[...
  if(h<0||col.ins<0)return null;const out={};
  for(const r of rows.slice(h+1)){const id=String(r[col.ins]??"").replace(/\D/g,"");if(id.length<6)continue;const g=i=>i>=0?(nAny(r[i])||0):0;out[id]={principal:g(col.pr),multa:g(col.mu),juros:g(col.ju),enc:g(col.en)}}
  return Object.keys(out).length?out:null}
-function placeholders(a){if(!a.linhas||a.tipo!=="docx")return[];const out=[];for(const l of a.linhas){for(const m of l.matchAll(/\[[^\[\]\n]{4,}\]/g))out.push(m[0].length>130?m[0].slice(0,127)+"…]":m[0])}return[...new Set(out)]}
+function composicaoLinhas(arqs,insc){const keys=new Map();insc.forEach(x=>keys.set(String(x.num).replace(/\D/g,""),x));const out={},amostra=[];let arq="";
+ for(const a of arqs){if(!a.linhas||a.status!=="lido"||(a.papel&&a.papel!=="composicao"))continue;
+  for(const l of a.linhas){const vals=(l.match(MONRE)||[]).map(nBR);if(vals.length<3)continue;const dig=l.replace(MONRE,"").replace(/\d{2}\/\d{2}\/\d{4}/g,"").replace(/\D/g,"");let x=null;
+   for(const [k,v] of keys){if(k.length>=9&&dig.includes(k)){x=v;break}}if(!x)continue;
+   for(let i=0;i+4<=vals.length;i++){if(Math.abs(vals[i]+vals[i+1]+vals[i+2]+vals[i+3]-x.valor)<=0.05){out[String(x.num).replace(/\D/g,"")]={principal:vals[i],multa:vals[i+1],juros:vals[i+2],enc:vals[i+3]};if(amostra.length<3)amostra.push(x.num+": principal "+brl(vals[i])+", multa "+brl(vals[i+1])+", juros "+brl(vals[i+2])+", encargo "+brl(vals[i+3]));arq=a.nomeCurto;break}}}}
+ return{comp:out,n:Object.keys(out).length,arq,amostra}}
+function placeholders(a){if(!a.linhas||(a.tipo!=="docx"&&a.tipo!=="pdf"))return[];const out=[];for(const l of a.linhas){for(const m of l.matchAll(/\[[^\[\]\n]{4,}\]/g))out.push(m[0].length>130?m[0].slice(0,127)+"…]":m[0])}return[...new Set(out)]}
+const pref=(arqs,papel)=>{const l=arqs.filter(a=>a.papel===papel&&a.status==="lido");return l.find(a=>a.tipo!=="pdf")||l[0]};
+const unicos=arqs=>arqs.filter(a=>a.papel&&a.status==="lido"&&pref(arqs,a.papel)===a);
 function identidade(arqs){for(const a of arqs){const t=(a.cabecalho||"")+"\n"+(a.linhas||[]).slice(0,40).join("\n");const m=t.match(/([^\n–]{3,90}?)\s+[–-]\s+CNPJ\s+(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);if(m)return{nome:m[1].trim(),cnpj:m[2]}}
  for(const a of arqs){const m=(a.texto||"").match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);if(m)return{nome:"",cnpj:m[0]}}return{nome:"",cnpj:""}}
-function regimeSituacao(arqs){const q=arqs.find(a=>a.papel==="qualificacao"),t=sa(arqs.map(a=>a.texto||"").join(" ").slice(0,200000));
+function regimeSituacao(arqs){const q=pref(arqs,"qualificacao"),t=sa(arqs.map(a=>a.texto||"").join(" ").slice(0,200000));
  return{lucroReal:q?/regime de tributacao\W+lucro real/.test(sa(q.linhas.join(" "))):null,falencia:/massa falida|falencia decretada/.test(t),pgfn:/portaria pgfn|procuradoria-geral da fazenda/.test(t),rfb:/portaria rfb|receita federal/.test(t)}}
 
 /* ---------- cálculo ---------- */
@@ -215,7 +253,7 @@ function regrasMassa(S,R,X,rows){const out=[],add=(t,st,d,b)=>out.push({titulo:t
  add("PF/BCN até "+pct(P.pf_bcn.limite_pct_saldo,0)+" do saldo após o desconto",s.pf_total>s.pf_limite+0.01?BLOQ:OK,`Usado ${brl(s.pf_total)} de limite ${brl(s.pf_limite)}; crédito disponível ${brl(sum(s.usos.length?s.usos:[],u=>u.credito))}.`,"Lei 13.988/2020, art. 11, IV");
  if(s.rej.length)s.rej.forEach(r=>add("PF/BCN desconsiderado",ALERTA,r,"Portaria — PF/BCN"));
  if(X.cert&&X.cert.total!=null&&s.pf_total>X.cert.total+0.01)add("Crédito certificado insuficiente",BLOQ,`Usado ${brl(s.pf_total)} > total certificado ${brl(X.cert.total)}.`,"doc. 13");
- add("Composição das inscrições",R.oficial?OK:ALERTA,R.oficial?"Composição oficial (principal, multa, juros, encargo) importada para todas as inscrições: valores calculados sobre o oficial; o campo de principal estimado é ignorado.":(R.casadas?`Composição importada cobre só ${R.casadas} de ${S.insc.length} inscrições${R.divComp?` e ${R.divComp} linha(s) não somam o valor da inscrição`:""}: as demais usam principal ESTIMADO. `:"")+`Principal ESTIMADO em ${pct(S.pctPrincipal)} do total. Todos os números abaixo mudam quando vier a composição oficial do Regularize.`,"Portaria PGFN — relação das inscrições");
+ add("Composição das inscrições",R.oficial?OK:ALERTA,(S.compNota||"")+(R.oficial?"Composição oficial (principal, multa, juros, encargo) importada para todas as inscrições: valores calculados sobre o oficial; o campo de principal estimado é ignorado.":(R.casadas?`Composição importada cobre só ${R.casadas} de ${S.insc.length} inscrições${R.divComp?` e ${R.divComp} linha(s) não somam o valor da inscrição`:""}: as demais usam principal ESTIMADO. `:"")+`Principal ESTIMADO em ${pct(S.pctPrincipal)} do total. Todos os números abaixo mudam quando vier a composição oficial do Regularize.`),"Portaria PGFN — relação das inscrições");
  return out}
 function pontosCegos(S,R,X,rows){const av=[],A=R.A,B=R.B,F=S.fluxo;
  av.push(`Sua planilha 06 NÃO corrige as parcelas pela Selic. Se o termo corrigir as parcelas (confirme na norma e no termo; não tenho certeza de como será aplicado), com Selic de ${pct(S.selic)} a.m. + ${pct(P.correcao.adicional_mes_pagamento,0)} no mês de pagamento (premissa a atualizar), o aporte necessário sobe de ${brl(r2(A.tot.aporte))} para cerca de ${brl(r2(B.tot.aporte))} (diferença ${brl(r2(B.tot.aporte-A.tot.aporte))}). O aporte prometido ao juízo precisa cobrir esse custo, ou a massa inadimple e a transação é rescindida.`);
@@ -227,12 +265,12 @@ function pontosCegos(S,R,X,rows){const av=[],A=R.A,B=R.B,F=S.fluxo;
  av.push(`Transacionar é confissão irrevogável das 198 inscrições: a massa abre mão de discutir prescrição, nulidades e a própria composição. Antes de assinar, confirme que nenhuma inscrição incluída está prescrita ou paga (FGTS e execução citadas no seu LEIA_ANTES).`);
  av.push(`Os parâmetros (tetos, prazos, percentuais) vêm da tabela do programa v${P.versao} e foram transcritos da norma sem conferência oficial: registre a conferência na aba Parâmetros antes de protocolar.`);
  return av}
-function checklistMassa(arqs){const papeis=new Set(arqs.filter(a=>a.papel).map(a=>a.papel));const L=PAPEIS.map(p=>({num:p[2],desc:p[3],ok:papeis.has(p[0])}));
+function checklistMassa(arqs){const papeis=new Set(arqs.filter(a=>a.papel&&a.status==="lido").map(a=>a.papel));const L=PAPEIS.map(p=>({num:p[2],desc:p[3],ok:papeis.has(p[0])}));
  L.push({num:"06b",desc:"Fluxo de caixa projetado (planilha .xlsx)",ok:papeis.has("fluxo_xlsx")});return L}
 function pendenciasMassa(S,R,X,regras,rows,arqs){const p=[];
  regras.filter(r=>r.status===BLOQ).forEach(r=>p.push(`BLOQUEIO — ${r.titulo}: ${r.detalhe}`));
  rows.filter(r=>r.st==="DIVERGE").forEach(r=>p.push(`DIVERGÊNCIA — ${r.item}: programa ${r.txt?r.prog:brl(r.prog)} × documento ${r.txt?r.doc:brl(r.doc)} (${r.fonte})`));
- arqs.filter(a=>a.papel).forEach(a=>{const ph=placeholders(a);if(ph.length)p.push(`PREENCHIMENTO — ${a.nomeCurto}: ${ph.length} campo(s) entre colchetes pendente(s)`)});
+unicos(arqs).forEach(a=>{const ph=placeholders(a);if(ph.length)p.push(`PREENCHIMENTO — ${a.nomeCurto}: ${ph.length} campo(s) entre colchetes pendente(s)`)});
  checklistMassa(arqs).filter(x=>!x.ok).forEach(x=>p.push(`DOCUMENTO — ${x.num} ${x.desc}: não importado`));
  if(!R.oficial)p.push("COMPOSIÇÃO — importe a composição oficial das inscrições (Regularize: principal, multa, juros, encargo); até lá o principal é estimado.");
  if(!S.fonteAporte.trim())p.push(`APORTE — informe a fonte do aporte de ${brl(r2(R.A.tot.aporte))} e junte o instrumento de compromisso.`);
@@ -246,10 +284,12 @@ const inp=(id,rot,val,tip="text",w="")=>`<label class="small" style="display:inl
 const numIn=id=>{const v=String($(id).value).trim();if(!v)return 0;const x=nAny(v.includes(",")||/\.\d{3}($|,)/.test(v)?v:v.replace(",","."));return x==null?0:x};
 const pctOut=id=>numIn(id)/100;
 function renderArqs(){const L=IMP.arqs;$("imp-arqs").innerHTML=!L.length?"":`<h3>Arquivos (${L.length})</h3>`+tab(["Arquivo","Tamanho","Identificado como","Situação","Campos pendentes"],L.filter(a=>!a.oculto).map(a=>{const p=PAPEIS.find(x=>x[0]===a.papel),ph=a.papel?placeholders(a).length:0;
-  return[esc(a.nome),(a.tam/1024).toFixed(0)+" KB",esc(p?p[2]+" — "+p[3]:a.papel==="fluxo_xlsx"?"06 — Fluxo de caixa (planilha)":a.papel==="composicao"?"Composição das inscrições (Regularize)":"—"),esc(a.status),ph?`<b>${ph}</b>`:"—"]}))}
+  return[esc(a.nome),(a.tam/1024).toFixed(0)+" KB",esc(p?p[2]+" — "+p[3]:a.papel==="fluxo_xlsx"?"06 — Fluxo de caixa (planilha)":a.papel==="composicao"?"Composição das inscrições (Regularize)":"—"),esc(a.status+(a.nota?" — "+a.nota:"")),ph?`<b>${ph}</b>`:"—"]}))}
 function prefill(){const arqs=IMP.arqs.filter(a=>a.status==="lido"),id=identidade(arqs),rg=regimeSituacao(arqs);
- const X={insc:extrInscricoes(arqs),req:extrRequerimento(arqs.find(a=>a.papel==="requerimento")),exe:extrExecucoes(arqs.find(a=>a.papel==="processos_uniao")),cred:extrCredores(arqs.find(a=>a.papel==="credores")),cert:extrCertificacao(arqs.find(a=>a.papel==="certificacao")),sit:extrSituacao(arqs.find(a=>a.papel==="situacao")),fx:extrFluxoXlsx(arqs.find(a=>a.papel==="fluxo_xlsx")),rg,id};
- const comp=arqs.filter(a=>a.papel==="composicao").map(lerComposicao).filter(Boolean);X.comp=comp.length?Object.assign({},...comp):null;IMP.X=X;
+ const X={insc:extrInscricoes(arqs),req:extrRequerimento(pref(arqs,"requerimento")),exe:extrExecucoes(pref(arqs,"processos_uniao")),cred:extrCredores(pref(arqs,"credores")),cert:extrCertificacao(pref(arqs,"certificacao")),sit:extrSituacao(pref(arqs,"situacao")),fx:extrFluxoXlsx(pref(arqs,"fluxo_xlsx")),rg,id};
+ const comp=arqs.filter(a=>a.papel==="composicao").map(lerComposicao).filter(Boolean);X.comp=comp.length?Object.assign({},...comp):null;
+ if(!X.comp&&X.insc.insc.length){const cl=composicaoLinhas(arqs,X.insc.insc);if(cl.n){X.comp=cl.comp;X.compNota=`Composição interpretada do PDF/texto "${cl.arq}" em ${cl.n} de ${X.insc.insc.length} inscrições, com a ordem de colunas ASSUMIDA (principal, multa, juros, encargo; só aceita linhas cuja soma fecha com o valor da inscrição). Confira: ${cl.amostra.join(" | ")}. `}}
+ IMP.X=X;
  const f=X.fx||{},q=X.req||{},sit=X.sit||{},T=sum(X.insc.insc,x=>x.valor);
  const prin0=q.principal??r2(T*0.45);
  const hoje=new Date().toISOString().slice(0,10);
@@ -267,23 +307,25 @@ function prefill(){const arqs=IMP.arqs.filter(a=>a.status==="lido"),id=identidad
  ${inp("pm_fonte","Fonte do aporte de terceiros (obrigatório para o gate)","","text","520px")}</div>
  <p><button class="btn" onclick="gerarTransacao()">Gerar / recalcular a transação</button></p>`}
 function lerPremissas(){const X=IMP.X,insc=X.insc.insc;
- return{nome:$("pm_nome").value.trim(),cnpj:$("pm_cnpj").value.trim(),dataProt:$("pm_dprot").value||new Date().toISOString().slice(0,10),insc,composicao:X.comp,principal:numIn("pm_prin"),entradaPct:pctOut("pm_ent"),prazoPrev:Math.max(1,numIn("pm_pprev")),prazoDem:Math.max(1,numIn("pm_pdem")),selic:pctOut("pm_selic"),pf:numIn("pm_pf"),bcn:numIn("pm_bcn"),fonteAporte:$("pm_fonte").value,
+ return{nome:$("pm_nome").value.trim(),cnpj:$("pm_cnpj").value.trim(),dataProt:$("pm_dprot").value||new Date().toISOString().slice(0,10),insc,composicao:X.comp,principal:numIn("pm_prin"),entradaPct:pctOut("pm_ent"),prazoPrev:Math.max(1,numIn("pm_pprev")),prazoDem:Math.max(1,numIn("pm_pdem")),selic:pctOut("pm_selic"),pf:numIn("pm_pf"),bcn:numIn("pm_bcn"),fonteAporte:$("pm_fonte").value,compNota:IMP.X.compNota||"",
   fluxo:{inicio:$("pm_inicio").value.trim(),caixa:numIn("pm_caixa"),mcaixa:numIn("pm_mcaixa")||1,dup:numIn("pm_dup"),duppct:pctOut("pm_duppct"),mdup:numIn("pm_mdup")||1,bens:numIn("pm_bens"),benspct:pctOut("pm_benspct"),mvenda:numIn("pm_mvenda")||12,ajpct:pctOut("pm_ajpct"),trab:numIn("pm_trab"),extra:numIn("pm_extra"),mextra:Math.max(1,numIn("pm_mextra")),sobra:pctOut("pm_sobra")}}}
 async function importarArquivos(files){const fs=[...files];if(!fs.length)return;$("imp-estado").textContent="Lendo "+fs.length+" arquivo(s)…";
  for(const f of fs){const nome=f.webkitRelativePath||f.name;if(IMP.arqs.some(a=>a.nome===nome&&a.tam===f.size))continue;IMP.arqs.push(await lerArquivo(f))}
- $("imp-estado").textContent="";renderArqs();const lidos=IMP.arqs.filter(a=>a.status==="lido");
- if(!lidos.length){$("imp-prem").innerHTML="";$("imp-res").innerHTML='<div class="warn">Nenhum arquivo legível (.docx, .xlsx, .csv, .txt). PDFs e imagens não são lidos offline.</div>';return}
- prefill();const X=IMP.X;
- if(!X.insc.insc.length){$("imp-res").innerHTML='<div class="warn"><b>Não encontrei a relação das inscrições.</b> Importe o documento com a tabela (Nº, inscrição, natureza, data, execução fiscal, valor) em .docx ou .xlsx. Sem ela não há como calcular a transação.</div>';return}
- gerarTransacao()}
-function limparImportacao(){IMP.arqs=[];IMP.R=null;IMP.S=null;$("imp-arqs").innerHTML="";$("imp-prem").innerHTML="";$("imp-res").innerHTML=""}
+ $("imp-estado").textContent="";renderArqs();atualizarBotao()}
+function atualizarBotao(){const n=IMP.arqs.filter(a=>a.status==="lido").length,b=$("btn-gerar");b.disabled=!n;
+ $("imp-gerar-info").innerHTML=!IMP.arqs.length?"":(n?`${n} documento(s) legível(is) pronto(s). `+(IMP.X?'<b>Há arquivos novos: clique em Gerar para reprocessar (refaz o formulário de premissas).</b>':"Clique em <b>Gerar a transação</b>."):'<span style="color:#b3261e">Nenhum arquivo legível (.docx, .xlsx, .pdf com texto, .csv, .txt).</span>')}
+function gerarDosDocumentos(){const lidos=IMP.arqs.filter(a=>a.status==="lido");if(!lidos.length){$("imp-res").innerHTML='<div class="warn">Importe ao menos um documento legível antes de gerar.</div>';return}
+ const fonte=$("pm_fonte")?$("pm_fonte").value:"";prefill();if($("pm_fonte"))$("pm_fonte").value=fonte;const X=IMP.X;
+ if(!X.insc.insc.length){$("imp-res").innerHTML='<div class="warn"><b>Não encontrei a relação das inscrições nos documentos importados.</b> Importe o documento com a tabela (Nº, inscrição, natureza, data, execução fiscal, valor) em .docx, .xlsx ou PDF com texto. Sem ela não há como calcular a transação.</div>';return}
+ gerarTransacao();$("imp-res").scrollIntoView({behavior:"smooth"})}
+function limparImportacao(){IMP.arqs=[];IMP.R=null;IMP.S=null;IMP.X=null;atualizarBotao();$("imp-arqs").innerHTML="";$("imp-prem").innerHTML="";$("imp-res").innerHTML=""}
 function csvLinhas(L){return"﻿"+L.map(r=>r.map(x=>typeof x==="number"?String(r2(x)).replace(".",","):'"'+String(x??"").replace(/"/g,'""')+'"').join(";")).join("\r\n")}
 function gerarTransacao(){if(!IMP.X)return;const S=lerPremissas();let R;
  try{R=gerarMassa(S)}catch(e){$("imp-res").innerHTML=`<div class="warn">Erro no cálculo: ${esc(e.message)}. Confira as premissas.</div>`;console.error(e);return}
  const X=IMP.X,rows=montarAnalise(S,R,X),regras=regrasMassa(S,R,X,rows),av=pontosCegos(S,R,X,rows),chk=checklistMassa(IMP.arqs),pend=pendenciasMassa(S,R,X,regras,rows,IMP.arqs);
  IMP.S=S;IMP.R=R;IMP.res={rows,regras,av,chk,pend,pronto:!pend.length};
  const s=R.s,A=R.A,B=R.B,div=rows.filter(r=>r.st==="DIVERGE").length,ok=rows.filter(r=>r.st==="OK").length;
- const phs=IMP.arqs.filter(a=>a.papel).map(a=>({a,ph:placeholders(a)})).filter(x=>x.ph.length);
+ const phs=unicos(IMP.arqs).map(a=>({a,ph:placeholders(a)})).filter(x=>x.ph.length);
  const exec={};S.insc.forEach(x=>{const k=x.exec||"Não ajuizada";exec[k]=exec[k]||{q:0,v:0};exec[k].q++;exec[k].v+=x.valor});
  $("imp-res").innerHTML=`<hr><h2>Transação gerada</h2>
  <div class="box ${IMP.res.pronto?"good":"bad"}"><b>${IMP.res.pronto?"PRONTO PARA PROTOCOLO MANUAL":"NÃO PRONTO PARA PROTOCOLAR"}</b> — o programa não protocola (protocolo é manual, no Regularize/e-CAC, com o login do administrador judicial).${pend.length?`<details open><summary>${pend.length} pendência(s)</summary><ul>${pend.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""}</div>
@@ -296,7 +338,7 @@ function gerarTransacao(){if(!IMP.X)return;const S=lerPremissas();let R;
  ${s.usos.length?"<h3>Uso de PF/BCN</h3>"+tab(["Origem","Saldo (base)","Alíquota","Crédito","Utilizado","Base consumida","Base remanescente (baixa e-Lalur/e-Lacs)"],s.usos.map(u=>[esc(u.nome),brl(u.saldo_base),pct(u.aliquota,0),brl(u.credito),brl(u.usado),brl(u.base_consumida),brl(u.base_remanescente)])):""}
  <h3>Fluxo da massa (reprodução da planilha 06)</h3>${tab(["Ano","Entradas da massa","Adm., trabalhistas e extraconc.","Parcelas","Amortização da venda","Aporte necessário","Saldo da transação no fim do ano"],A.anos.map(a=>[a.ano,brl(r2(a.entradas)),brl(r2(a.saidas)),brl(r2(a.parcelas)),brl(r2(a.amort)),brl(r2(a.aporte)),brl(r2(a.saldo))]).concat([["Total",brl(r2(A.tot.entradas)),brl(r2(A.tot.extras)),brl(r2(A.tot.parcelas)),brl(r2(A.tot.amort)),brl(r2(A.tot.aporte)),""]]))}
  <details><summary>Fluxo mensal (${A.rows.length} meses)</summary>${tab(["Mês","Entradas","Adm.+trab.+extra","Parcela prev.","Parcela demais","Amortização","Aporte","Caixa","Saldo prev.","Saldo demais"],A.rows.map(r=>[r.mes,brl(r2(r.entradas)),brl(r2(r.aj+r.trab+r.ext)),brl(r2(r.parcPrev)),brl(r2(r.parcDem)),brl(r2(r.amort)),brl(r2(r.aporte)),brl(r2(r.caixa)),brl(r2(r.saldoPrev)),brl(r2(r.saldoDem))]))}</details>
- <h3>Checklist documental</h3>${tab(["Nº","Documento","Situação"],chk.map(x=>[x.num,esc(x.desc),x.ok?tag("OK"):tagT("ALERTA","NÃO IMPORTADO")]).concat(EXTRAS_PGFN.map(e=>["—",esc(e),'<span class="small">conferir manualmente (anexe na aba Documentos)</span>'])))}
+ <h3>Checklist documental</h3>${tab(["Nº","Documento","Situação"],chk.map(x=>[x.num,esc(x.desc),x.ok?tag("OK"):tagT("ALERTA","NÃO IMPORTADO")]).concat(EXTRAS_PGFN.map(e=>{const h=detectarExtra(e,IMP.arqs);return["—",esc(e.desc),h?`<span class="small">provável: ${esc(h)} (confirme)</span>`:'<span class="small">não encontrado (anexe na aba Documentos)</span>']})))}
  ${phs.length?"<h3>Campos entre colchetes ainda abertos nos documentos</h3>"+phs.map(x=>`<details><summary>${esc(x.a.nomeCurto)} (${x.ph.length})</summary><ul>${x.ph.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`).join(""):""}
  <h3>Inscrições por execução fiscal</h3>${tab(["Execução fiscal","Inscrições","Valor"],Object.entries(exec).sort((a,b)=>b[1].v-a[1].v).map(([k,v])=>[esc(k),v.q,brl(r2(v.v))]))}
  <h3>Saídas</h3><div class="row noprint"><button class="btn" onclick="exportarMassa('doc')">Memória de cálculo (Word)</button><button class="btn s" onclick="exportarMassa('print')">Imprimir / PDF</button><button class="btn s" onclick="exportarMassa('parecer')">Parecer e pendências (Word)</button><button class="btn s" onclick="exportarMassa('csvfluxo')">Fluxo mensal (CSV)</button><button class="btn s" onclick="exportarMassa('csvinsc')">Inscrições (CSV)</button><button class="btn s" onclick="exportarMassa('csvconf')">Conferência (CSV)</button><button class="btn s" onclick="exportarMassa('json')">Caso (JSON)</button><button class="btn" onclick="exportarMassa('zip')">Pacote completo (.zip)</button></div>`}
@@ -313,7 +355,7 @@ function parecerMassaHTML(){const S=IMP.S,R=IMP.R,res=IMP.res;
  +"<h3>Pontos cegos</h3><ul>"+res.av.map(x=>`<li>${esc(x)}</li>`).join("")+"</ul><h3>Regras</h3>"+tab(["Regra","Status","Detalhe","Base"],res.regras.map(r=>[esc(r.titulo),r.status,esc(r.detalhe),esc(r.base)]))
  +"<h3>Conferência cruzada</h3>"+tab(["Item","Programa","Documento","Fonte","Resultado"],res.rows.map(r=>[esc(r.item),r.txt?esc(r.prog):brl(r.prog),r.doc==null?"—":(r.txt?esc(r.doc):brl(r.doc)),esc(r.fonte),r.st]))
  +"<h3>Checklist</h3>"+tab(["Nº","Documento","Situação"],res.chk.map(x=>[x.num,esc(x.desc),x.ok?"importado":"NÃO IMPORTADO"]))
- +"<h3>Campos entre colchetes</h3>"+IMP.arqs.filter(a=>a.papel).map(a=>({a,ph:placeholders(a)})).filter(x=>x.ph.length).map(x=>`<p style="text-indent:0"><b>${esc(x.a.nomeCurto)}</b></p><ul>${x.ph.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`).join("")}
+ +"<h3>Campos entre colchetes</h3>"+unicos(IMP.arqs).map(a=>({a,ph:placeholders(a)})).filter(x=>x.ph.length).map(x=>`<p style="text-indent:0"><b>${esc(x.a.nomeCurto)}</b></p><ul>${x.ph.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`).join("")}
 function csvConf(){return csvLinhas([["Item","Programa","Documento","Fonte","Resultado"]].concat(IMP.res.rows.map(r=>[r.item,r.prog,r.doc==null?"":r.doc,r.fonte,r.st])))}
 function csvFluxoMassa(){const A=IMP.R.A;return csvLinhas([["Mês","Entradas","Adm.","Trabalhistas","Extraconcursais","Parcela prev.","Parcela demais","Entrada","Amortização","Aporte","Caixa","Saldo prev.","Saldo demais"]].concat(A.rows.map(r=>[r.mes,r.entradas,r.aj,r.trab,r.ext,r.parcPrev,r.parcDem,r.entrada,r.amort,r.aporte,r.caixa,r.saldoPrev,r.saldoDem])))}
 function csvInsc(){return csvLinhas([["Nº","Inscrição","Natureza","Inscrita em","Execução fiscal","Valor"]].concat(IMP.S.insc.map(x=>[x.n,x.num,NATROT[x.nat],x.data,x.exec||"Não ajuizada",x.valor])))}

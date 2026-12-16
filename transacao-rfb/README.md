@@ -66,7 +66,8 @@ tratamento do Simples Nacional no contencioso. Os parâmetros foram transcritos 
 
 Abra `transacao_rfb.html` no Chrome, arraste os documentos do cliente (ou escolha a pasta) e o programa:
 
-- lê `.docx`, `.xlsx`, `.csv` e `.txt` no próprio navegador (nada sai da máquina; PDF e imagem só são listados; arquivos > 30 MB são ignorados);
+- lê `.docx`, `.xlsx`, **`.pdf`**, `.csv` e `.txt` no próprio navegador (nada sai da máquina; leitor de PDF pdf.js embutido, offline). PDF **digitalizado** (imagem) não é lido — não há OCR offline —, só listado; imagens e arquivos > 30 MB também só são listados;
+- **só importa e lista**: a transação é gerada quando você clica em **"Gerar a transação a partir dos documentos importados"** (o botão fica desabilitado enquanto não houver arquivo legível);
 - identifica cada documento (relação das inscrições, requerimento, situação econômica, certificação, fluxo etc.);
 - extrai as inscrições, os saldos de PF/BCN e as premissas do fluxo da massa;
 - calcula desconto, uso de PF/BCN, saldo em dinheiro, divisão previdenciário (60x) / demais (120x) e o fluxo mensal da massa (com e sem correção pela Selic);
@@ -74,6 +75,8 @@ Abra `transacao_rfb.html` no Chrome, arraste os documentos do cliente (ou escolh
 - lista pendências (campos `[entre colchetes]` ainda abertos, documentos não importados, fonte do aporte, composição oficial das inscrições);
 - exporta memória de cálculo e parecer (Word), CSVs, JSON do caso e um pacote `.zip`.
 
-Para tirar a estimativa do principal, importe a composição das inscrições (CSV ou XLSX com colunas *inscrição, principal, multa, juros, encargo*; o programa casa pelo número da inscrição).
+Para tirar a estimativa do principal, importe a composição das inscrições (CSV, XLSX ou PDF com *inscrição, principal, multa, juros, encargo*; no PDF só são aceitas linhas cuja soma das quatro parcelas fecha com o valor da inscrição, e a ordem das colunas é assumida).
+
+PDF: a extração depende de o arquivo ter texto selecionável. Com as planilhas em PDF, importe também o `.xlsx` do fluxo, pois as premissas vêm dele. Biblioteca pdf.js (Apache-2.0) em `web/vendor/`.
 
 Limites: esta aba aplica as regras de PGFN/massa falida; as abas Resumo, Triagem, Proposta e Declarações continuam sendo do fluxo da Receita Federal (aba "Caso (RFB, JSON)"). O programa não protocola.
