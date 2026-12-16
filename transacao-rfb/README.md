@@ -85,6 +85,8 @@ PDF: a extração depende de o arquivo ter texto selecionável. Com as planilhas
 - **Em recuperação judicial**: irrecuperável, qualquer valor; fluxo de caixa operacional da empresa contra as parcelas.
 - **Empresa ativa (sem RJ nem falência)**: desconto só nas classes C e D da Capag (informe a classe do Regularize), teto e prazos pelo tipo de contribuinte (ME/EPP/PF etc.); classe A/B = sem desconto, até 60 meses; confere a faixa de valor da proposta individual.
 
-Em RJ e empresa ativa o fluxo operacional (receita, custos, despesas, caixa) NÃO é extraído dos documentos: preencha no formulário. Sem ele a transação fica "não pronta". As faixas de valor e os tetos vêm da tabela de parâmetros, não conferida com o texto vigente da norma.
+Em RJ e empresa ativa o fluxo operacional é **calculado da DRE e do balancete** importados (PDF com texto, .docx ou .xlsx): receita mensal (receita bruta ÷ meses do período), deduções, custo das mercadorias, despesas operacionais, caixa e dívidas (empréstimos e parcelamentos) que continuam fora da transação. O programa usa a DRE de data mais recente e mostra de onde veio cada número; o cronograma das dívidas é uma estimativa. Revise antes de gerar.
+
+**Débitos.** Se a relação não vier como tabela de inscrições, o programa tenta ler uma tabela com principal/multa/juros; se não houver, cole as linhas no campo "Cole a relação aqui" (`número; tributo; principal; multa; juros; encargos`). **Órgão:** escolha Receita Federal (processos em contencioso administrativo; aplica também a triagem da RFB: faixa de valor, DTE, regularidade, contumácia) ou PGFN (inscrições). As faixas de valor e os tetos vêm da tabela de parâmetros, não conferida com o texto vigente da norma.
 
 Limites: esta aba aplica as regras de PGFN (dívida ativa); as abas Resumo, Triagem, Proposta e Declarações continuam sendo do fluxo da Receita Federal (aba "Caso (RFB, JSON)"). O programa não protocola.
