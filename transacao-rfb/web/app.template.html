@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Transação tributária individual — RFB</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Transação tributária individual</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--b:#1f3a5f;--g:#eef2f7;--r:#b3261e;--y:#8a6100;--ok:#1b6e3c}
@@ -24,9 +24,14 @@ canvas{width:100%;height:260px;border:1px solid #cfd6df;border-radius:8px}
 .pb{page-break-before:always}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.small{font-size:12px;color:#555}
 @media print{header,nav,.noprint{display:none!important}main{padding:0}section{display:none!important}section.printme{display:block!important}}
 </style></head><body>
-<header><h1>Transação tributária individual — Receita Federal</h1><small>Prepara o pacote. <b>Não protocola</b>: o protocolo é manual (gov.br / e-CAC). Parâmetros v<span id="pv"></span></small></header>
+<header><h1>Transação tributária individual</h1><small>Importa os documentos e prepara o pacote (PGFN/massa falida na aba Importar; Receita Federal pelo Caso em JSON). <b>Não protocola</b>: o protocolo é manual (gov.br / e-CAC / Regularize). Parâmetros v<span id="pv"></span></small></header>
 <nav id="nav"></nav>
 <main>
+<section id="s-imp"><h2>Importar documentos e gerar a transação</h2>
+<div class="box noprint"><p>Arraste para cá os documentos do cliente (ou escolha a <b>pasta</b>). O programa lê <b>.docx</b>, <b>.xlsx</b>, <b>.csv</b> e <b>.txt</b> direto no navegador — nada é enviado para fora — identifica cada documento, extrai as inscrições e as premissas, calcula a transação (desconto, PF/BCN, parcelas, fluxo da massa), confere os números contra os próprios documentos e lista o que falta. PDF e imagem não são lidos (só listados). Arquivos acima de 30 MB são ignorados.</p>
+<div id="imp-drop" style="border:2px dashed #8aa0bd;border-radius:10px;padding:18px;text-align:center"><p style="margin:0 0 8px">Solte aqui os arquivos ou a pasta</p><button class="btn" onclick="$('imp-f').click()">Escolher arquivos</button><button class="btn" onclick="$('imp-d').click()">Escolher pasta</button><button class="btn s" onclick="limparImportacao()">Limpar</button>
+<input id="imp-f" type="file" multiple accept=".docx,.xlsx,.csv,.txt,.tsv,.json" hidden onchange="importarArquivos(this.files);this.value=''"><input id="imp-d" type="file" webkitdirectory multiple hidden onchange="importarArquivos(this.files);this.value=''"><div id="imp-estado" class="small"></div></div></div>
+<div id="imp-arqs"></div><div id="imp-prem"></div><div id="imp-res"></div></section>
 <section id="s-caso"><h2>Caso</h2>
 <p class="noprint">Edite o JSON (dados do cliente) ou importe um arquivo. O exemplo é <b>fictício</b>. Os dados ficam só neste navegador (LGPD): nada é enviado para fora.</p>
 <div class="noprint"><button class="btn" onclick="exemplo()">Carregar exemplo</button><button class="btn s" onclick="document.getElementById('f').click()">Importar .json</button><button class="btn s" onclick="baixar('caso.json',JSON.stringify(lerCaso(),null,2),'application/json')">Exportar .json</button><button class="btn" onclick="calcular()">Calcular</button><input id="f" type="file" accept=".json" hidden></div>
@@ -341,9 +346,10 @@ function renderDocs(c,A){A.docs=docsDisponiveis(c,A);const itens=A.itens.map(i=>
  <p></p><div class="row"><button class="btn" onclick="exportarZip(true)">Pacote de protocolo (.zip)</button><button class="btn" onclick="exportarZip(false)">Pacote completo (.zip: + contingentes + interno + agenda)</button></div>
  <p class="small">O zip de protocolo contém só o que vai ao processo (proposta, declarações, anexos e seus documentos). Contingentes e parecer ficam fora dele.</p></div>
  <div class="box"><h3>3. Imprimir</h3><p class="small">Marque e imprima numa só ação (Chrome: "Salvar como PDF" gera um PDF único; cada documento começa em página nova).</p>${A.docs.map(d=>`<div><label><input class="pchk" type="checkbox" value="${d.id}" ${d.prot?"checked":""}> ${esc(d.titulo)}</label></div>`).join("")}<p><button class="btn" onclick="imprimirSelecionados()">Imprimir selecionados</button></p>${A.pend.length?'<div class="warn">Há pendências no gate (veja Resumo). Imprimir agora gera documentos com campos [PREENCHER] em destaque.</div>':""}</div>`}
-const ABAS=[["caso","Caso"],["resumo","Resumo e gate"],["triagem","Triagem"],["cenarios","Desconto / PF-BCN"],["fluxo","Fluxo de caixa"],["capag","Capag-p"],["agenda","Agenda"],["check","Checklist"],["prop","Proposta"],["decl","Declarações"],["roteiro","Roteiro"],["docs","Documentos"],["conf","Parâmetros"]];
+const ABAS=[["imp","Importar e gerar"],["caso","Caso (RFB, JSON)"],["resumo","Resumo e gate"],["triagem","Triagem"],["cenarios","Desconto / PF-BCN"],["fluxo","Fluxo de caixa"],["capag","Capag-p"],["agenda","Agenda"],["check","Checklist"],["prop","Proposta"],["decl","Declarações"],["roteiro","Roteiro"],["docs","Documentos"],["conf","Parâmetros"]];
+__IMPORTAR_JS__
 $("nav").innerHTML=ABAS.map(([k,n])=>`<button data-k="${k}" onclick="aba('${k}')">${n}</button>`).join("");
 function aba(k){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="s-"+k));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k))}
 $("f").onchange=e=>{const r=new FileReader();r.onload=()=>{$("json").value=r.result;calcular()};r.readAsText(e.target.files[0])};
-$("pv").textContent=P.versao;confUI();$("json").value=localStorage.getItem("caso")||JSON.stringify(EXEMPLO,null,2);aba("caso");carregarAnexos().then(calcular);
+$("pv").textContent=P.versao;confUI();$("json").value=localStorage.getItem("caso")||JSON.stringify(EXEMPLO,null,2);aba("imp");iniciarImportacao();carregarAnexos().then(calcular);
 </script></body></html>

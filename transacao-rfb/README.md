@@ -61,3 +61,19 @@ tratamento do Simples Nacional no contencioso. Os parâmetros foram transcritos 
 ## LGPD
 
 `caso.json` e `saida/` contêm dados fiscais e pessoais. Estão no `.gitignore`; não versione dados reais de clientes.
+
+## Importar documentos e gerar a transação (HTML, aba "Importar e gerar")
+
+Abra `transacao_rfb.html` no Chrome, arraste os documentos do cliente (ou escolha a pasta) e o programa:
+
+- lê `.docx`, `.xlsx`, `.csv` e `.txt` no próprio navegador (nada sai da máquina; PDF e imagem só são listados; arquivos > 30 MB são ignorados);
+- identifica cada documento (relação das inscrições, requerimento, situação econômica, certificação, fluxo etc.);
+- extrai as inscrições, os saldos de PF/BCN e as premissas do fluxo da massa;
+- calcula desconto, uso de PF/BCN, saldo em dinheiro, divisão previdenciário (60x) / demais (120x) e o fluxo mensal da massa (com e sem correção pela Selic);
+- **confere os números contra os próprios documentos** (soma das inscrições × quadro-resumo, execuções fiscais × documento de processos, relação de credores × proposta, requerimento × situação econômica × planilha do fluxo);
+- lista pendências (campos `[entre colchetes]` ainda abertos, documentos não importados, fonte do aporte, composição oficial das inscrições);
+- exporta memória de cálculo e parecer (Word), CSVs, JSON do caso e um pacote `.zip`.
+
+Para tirar a estimativa do principal, importe a composição das inscrições (CSV ou XLSX com colunas *inscrição, principal, multa, juros, encargo*; o programa casa pelo número da inscrição).
+
+Limites: esta aba aplica as regras de PGFN/massa falida; as abas Resumo, Triagem, Proposta e Declarações continuam sendo do fluxo da Receita Federal (aba "Caso (RFB, JSON)"). O programa não protocola.

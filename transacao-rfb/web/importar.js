@@ -1,0 +1,335 @@
+/* ===== IMPORTAR DOCUMENTOS E GERAR A TRANSAÇÃO (PGFN / massa falida) =====
+   Tudo local: nenhum arquivo sai do navegador. Lê .docx, .xlsx, .csv, .txt, .json.
+   PDF e imagens são apenas listados (não há leitura offline). */
+const LIM_LER=30*1024*1024;
+const MONRE=/-?\d{1,3}(?:\.\d{3})*,\d{2}/g,MONST=/^-?\d{1,3}(?:\.\d{3})*,\d{2}$/;
+const nBR=s=>parseFloat(String(s).replace(/\./g,"").replace(",","."));
+const nAny=s=>{if(typeof s==="number")return s;if(s==null)return null;s=String(s).trim().replace(/R\$\s*/,"");if(!s)return null;if(/^-?\d{1,3}(\.\d{3})*,\d+$/.test(s)||/^-?\d+,\d+$/.test(s))return nBR(s);const v=parseFloat(s.replace(/,/g,""));return isNaN(v)?null:v};
+const monLast=s=>{const m=String(s).match(MONRE);return m?nBR(m[m.length-1]):null};
+const sa=s=>String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const same=(a,b,t=0.05)=>a!=null&&b!=null&&Math.abs(a-b)<=t;
+const colIdx=ref=>{let n=0;for(const ch of ref.replace(/\d/g,""))n=n*26+ch.charCodeAt(0)-64;return n-1};
+const PAPEIS=[
+ ["pedido_juizo",/autorizacao ao juizo/,"01","Pedido de autorização ao juízo da falência"],
+ ["requerimento",/proposta de transacao individual/,"02","Requerimento (proposta) de transação individual"],
+ ["qualificacao",/qualificacao da requerente/,"03","Qualificação, sócios e grupo econômico"],
+ ["situacao",/exposicao da situacao econ/,"04","Situação econômico-financeira e capacidade de pagamento"],
+ ["demonstracoes",/demonstracoes contabeis/,"05","Demonstrações contábeis"],
+ ["fluxo_docx",/fluxo de caixa projetado/,"06","Fluxo de caixa projetado (documento)"],
+ ["credores",/relacao de credores/,"07","Relação de credores"],
+ ["bens",/relacao de bens/,"08","Relação de bens, direitos e garantias"],
+ ["decl_vi",/pessoa interposta|inciso vi\b/,"09","Declaração do art. 50, VI (pessoa interposta)"],
+ ["decl_vii",/alienacao de bens|inciso vii\b/,"10","Declaração do art. 50, VII (alienação de bens)"],
+ ["decl_viii",/comunicacao de alienac|inciso viii\b/,"11","Declaração do art. 50, VIII (comunicação de alienações)"],
+ ["processos_uniao",/processos e creditos contra a uniao/,"12","Processos e créditos contra a União"],
+ ["certificacao",/certificacao de saldos/,"13","Certificação do contador (prejuízo fiscal e base negativa)"],
+ ["inscricoes",/relacao das inscricoes/,"14","Relação das inscrições incluídas"]];
+const EXTRAS_PGFN=["Sentença de falência","Termo de compromisso da administradora judicial","Decisão do juízo que autorizou a transação","Decisão que autorizou a continuação das atividades (se a ECD registra operação após a quebra)","Composição de cada inscrição (principal, multa, juros, encargo) emitida no Regularize","Balanço e DRE especiais com data-base de 30/11/2026","Laudo de avaliação dos bens (substitui a estimativa de 10%)","Instrumento de compromisso do aporte de terceiros"];
+const IMP={arqs:[],S:null,R:null};
+
+/* ---------- leitores ---------- */
+async function inflar(u8){const ds=new DecompressionStream("deflate-raw"),w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+async function lerZip(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+ for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error("não é um arquivo .docx/.xlsx válido (zip não encontrado)");
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const m={};
+ for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;
+  const met=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),nome=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+  m[nome]={met,cs,lo};p+=46+nl+xl+cl}
+ const get=async nome=>{const f=m[nome];if(!f)return null;const lh=f.lo,nl=dv.getUint16(lh+26,true),xl=dv.getUint16(lh+28,true),ini=lh+30+nl+xl,d=u.subarray(ini,ini+f.cs);return f.met===0?d:await inflar(d)};
+ return{nomes:Object.keys(m),txt:async n=>{const b=await get(n);return b?new TextDecoder().decode(b):null}}}
+const xmlDoc=s=>new DOMParser().parseFromString(s,"application/xml");
+const WNS="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+function txtParagrafo(p){let t="";const w=n=>{for(const c of n.childNodes){if(c.nodeType!==1)continue;const l=c.localName;if(l==="t")t+=c.textContent;else if(l==="tab")t+="\t";else if(l==="br"||l==="cr")t+="\n";else if(l==="delText"||l==="instrText")continue;else w(c)}};w(p);return t}
+async function lerDocx(buf){const z=await lerZip(buf),doc=xmlDoc(await z.txt("word/document.xml")),body=doc.getElementsByTagNameNS(WNS,"body")[0],linhas=[],tabelas=[];
+ const proc=el=>{for(const c of el.children){const l=c.localName;
+  if(l==="p")linhas.push(txtParagrafo(c));
+  else if(l==="tbl"){const rows=[];for(const tr of c.children){if(tr.localName!=="tr")continue;const cells=[];for(const tc of tr.children){if(tc.localName==="tc")cells.push([...tc.children].filter(x=>x.localName==="p").map(txtParagrafo).join(" ").trim())}rows.push(cells);linhas.push(cells.join("\t"))}tabelas.push(rows)}
+  else if(l==="sdt"||l==="sdtContent")proc(c)}};
+ proc(body);
+ const cab=[];for(const n of z.nomes.filter(n=>/^word\/(header|footer)\d*\.xml$/.test(n))){cab.push([...xmlDoc(await z.txt(n)).getElementsByTagNameNS(WNS,"p")].map(txtParagrafo).join("\n"))}
+ return{tipo:"docx",linhas,tabelas,cabecalho:cab.join("\n"),texto:linhas.join("\n")}}
+async function lerXlsx(buf){const z=await lerZip(buf),ss=[],sst=await z.txt("xl/sharedStrings.xml");
+ if(sst){for(const si of xmlDoc(sst).getElementsByTagName("si"))ss.push([...si.getElementsByTagName("t")].map(t=>t.textContent).join(""))}
+ const wb=xmlDoc(await z.txt("xl/workbook.xml")),rel=xmlDoc(await z.txt("xl/_rels/workbook.xml.rels")),rm={};
+ for(const r of rel.getElementsByTagName("Relationship"))rm[r.getAttribute("Id")]=r.getAttribute("Target");
+ const abas=[];
+ for(const s of wb.getElementsByTagName("sheet")){let alvo=rm[s.getAttribute("r:id")];if(!alvo)continue;alvo=alvo.startsWith("/")?alvo.slice(1):"xl/"+alvo;
+  const sx=await z.txt(alvo);if(!sx)continue;const rows=[];
+  for(const r of xmlDoc(sx).getElementsByTagName("row")){const lin=[];
+   for(const c of r.getElementsByTagName("c")){const t=c.getAttribute("t"),v=c.getElementsByTagName("v")[0],is=c.getElementsByTagName("is")[0];let val=null;
+    if(t==="s"&&v)val=ss[+v.textContent];else if(t==="inlineStr"&&is)val=[...is.getElementsByTagName("t")].map(x=>x.textContent).join("");else if(v)val=(t==="str"||t==="e")?v.textContent:(t==="b"?v.textContent==="1":parseFloat(v.textContent));
+    lin[colIdx(c.getAttribute("r"))]=val}
+   rows.push(lin)}
+  abas.push({nome:s.getAttribute("name"),rows})}
+ return{tipo:"xlsx",abas,texto:abas.map(a=>"## "+a.nome+"\n"+a.rows.map(r=>[...r].map(x=>x==null?"":x).join("\t")).join("\n")).join("\n")}}
+function splitCsv(l){const d=[";","\t",","].map(x=>[x,l.split(x).length]).sort((a,b)=>b[1]-a[1])[0][0];const o=[];let cur="",q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===d&&!q){o.push(cur);cur=""}else cur+=ch}o.push(cur);return o}
+function classificar(a){
+ if(a.abas){const n=a.abas.map(x=>sa(x.nome));if(n.includes("premissas")&&n.some(x=>x.includes("fluxo")))return"fluxo_xlsx";
+  return lerComposicao(a)?"composicao":null}
+ if(a.linhas){const t=sa(a.linhas.filter(x=>x.trim()).slice(0,6).join(" ")),p=PAPEIS.find(p=>p[1].test(t));if(p)return p[0];
+  const m=a.nomeCurto.match(/^(\d{1,2})[_\- ]/);if(m){const q=PAPEIS.find(p=>+p[2]===+m[1]);if(q)return q[0]}
+  if(a.tipo!=="docx"&&lerComposicao(a))return"composicao"}
+ return null}
+async function lerArquivo(f){const a={nome:f.webkitRelativePath||f.name,nomeCurto:f.name,tam:f.size,ext:(f.name.split(".").pop()||"").toLowerCase(),status:"",papel:null};
+ if(/^~\$/.test(f.name)||/^\.|^thumbs\.db$/i.test(f.name)){a.status="ignorado (arquivo temporário do Office/sistema)";a.oculto=true;return a}
+ if(["pdf","jpg","jpeg","png","tif","tiff","gif","heic","zip","rar","mp4","mp3","eml","msg"].includes(a.ext)){a.status="só listado (."+a.ext+" não é lido offline; anexe ao dossiê, aba Documentos)";return a}
+ if(f.size>LIM_LER){a.status="ignorado ("+(f.size/1048576).toFixed(0)+" MB: grande demais para ler no navegador)";return a}
+ try{const buf=await f.arrayBuffer();a.buf=buf;
+  if(a.ext==="docx"){Object.assign(a,await lerDocx(buf));a.status="lido"}
+  else if(a.ext==="xlsx"){Object.assign(a,await lerXlsx(buf));a.status="lido"}
+  else if(["csv","txt","tsv","json","md"].includes(a.ext)){a.texto=new TextDecoder("utf-8").decode(buf);a.tipo=a.ext;a.linhas=a.texto.split(/\r?\n/);a.status="lido"}
+  else a.status="ignorado (formato não suportado: ."+a.ext+"; salve como .docx/.xlsx)"}
+ catch(e){a.status="erro ao ler: "+e.message}
+ if(a.status==="lido")a.papel=classificar(a);
+ return a}
+
+/* ---------- extração ---------- */
+const natNorm=s=>{s=sa(s);return/previd/.test(s)?"prev":/nao\s*trib/.test(s)?"nao":/trib/.test(s)?"trib":null};
+const NATROT={prev:"Previdenciária",trib:"Tributária",nao:"Não tributária"};
+const EXECRE=/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/;
+function extrInscricoes(arqs){const insc=[],resumo={};
+ const docs=arqs.filter(a=>a.tabelas&&a.papel==="inscricoes");const fonte=docs.length?docs:arqs.filter(a=>a.tabelas);
+ for(const a of fonte)for(const t of a.tabelas)for(const r of t){const c=r.map(x=>x.trim());if(!c.length)continue;const ult=c[c.length-1];
+  if(c.length>=5&&/^\d+$/.test(c[0])&&natNorm(c[2])&&MONST.test(ult)){
+   const ex=c.slice(3,-1).join(" ").match(EXECRE);insc.push({n:+c[0],num:c[1],nat:natNorm(c[2]),data:c[3],exec:ex?ex[0]:null,valor:nBR(ult),arq:a.nomeCurto})}
+  else if(c.length===3&&/^(previd|tribut|nao tribut|total)/.test(sa(c[0]))&&/^\d+$/.test(c[1])&&MONST.test(c[2])){const k=/^total/.test(sa(c[0]))?"total":natNorm(c[0]);resumo[k]={qtd:+c[1],valor:nBR(c[2])}}}
+ return{insc,resumo}}
+function linhaVal(a,re){if(!a||!a.linhas)return null;for(const l of a.linhas){if(re.test(sa(l))){const v=monLast(l);if(v!=null)return v}}return null}
+function extrRequerimento(a){if(!a)return null;const tx=a.linhas.join(" ").replace(/\s+/g," "),X={};
+ X.consolidado=linhaVal(a,/^valor consolidado das \d+ inscri/);X.principal=linhaVal(a,/^principal/);X.acrescimos=linhaVal(a,/^multa, juros e encargo/);
+ X.desconto=linhaVal(a,/^\W*desconto: 100/);X.saldoPos=linhaVal(a,/^saldo apos o desconto/);X.pfbcn=linhaVal(a,/prejuizo fiscal e base negativa: 70/);X.dinheiro=linhaVal(a,/^saldo a pagar em dinheiro/);
+ let m=tx.match(/R\$ ([\d.,]+) de cr[eé]ditos previdenci[aá]rios em at[eé] (\d+) parcelas mensais de R\$ ([\d.,]+)/);if(m){X.saldoPrev=nBR(m[1]);X.prazoPrev=+m[2];X.parcPrev=nBR(m[3])}
+ m=tx.match(/R\$ ([\d.,]+) dos demais cr[eé]ditos em at[eé] (\d+) parcelas mensais de R\$ ([\d.,]+)/);if(m){X.saldoDem=nBR(m[1]);X.prazoDem=+m[2];X.parcDem=nBR(m[3])}
+ m=tx.match(/Saldos de R\$ ([\d.,]+) de preju[ií]zo fiscal e R\$ ([\d.,]+) de base negativa/);if(m){X.pf=nBR(m[1]);X.bcn=nBR(m[2])}
+ m=tx.match(/(\d+) inscri[cç][oõ]es relacionadas/);if(m)X.qtd=+m[1];
+ m=tx.match(/falência decretada em (\d{2}\/\d{2}\/\d{4}) nos autos ([\d.\-]+)/);if(m){X.falenciaData=m[1];X.falenciaAutos=m[2]}
+ return X}
+function extrExecucoes(a){const r={};let total=null;if(!a||!a.tabelas)return{ex:r,total};
+ for(const t of a.tabelas)for(const c of t){if(c.length===3&&EXECRE.test(c[0])&&/^\d+$/.test(c[1])&&MONST.test(c[2]))r[c[0].match(EXECRE)[0]]={qtd:+c[1],valor:nBR(c[2])};
+  else if(c.length===3&&/^total ajuizado/.test(sa(c[0]))&&MONST.test(c[2]))total={qtd:+c[1],valor:nBR(c[2])}}
+ return{ex:r,total}}
+function extrCredores(a){if(!a||!a.tabelas)return null;for(const t of a.tabelas)for(const c of t){const j=c.join(" ");if(/pgfn/i.test(j)){const m=j.match(/(\d+)\s*inscri/i),v=c.map(x=>MONST.test(x.trim())?nBR(x.trim()):null).filter(x=>x!=null)[0];if(m&&v!=null)return{qtd:+m[1],valor:v}}}return null}
+function extrCertificacao(a){if(!a||!a.tabelas)return null;const X={};for(const t of a.tabelas)for(const c of t){const l=sa(c[0]||"");const v=c.map(x=>MONST.test(x.trim())?nBR(x.trim()):null).filter(x=>x!=null);
+ if(/^prejuizo fiscal/.test(l)&&v.length){X.pf=v[0];X.pfCred=v[v.length-1]}else if(/^base de calculo negativa/.test(l)&&v.length){X.bcn=v[0];X.bcnCred=v[v.length-1]}else if(/^utilizado na proposta/.test(l)&&v.length)X.usado=v[v.length-1];else if(/^total disponivel/.test(l)&&v.length)X.total=v[v.length-1]}
+ return X.pf!=null?X:null}
+function extrSituacao(a){if(!a||!a.linhas)return null;const X={},g=re=>linhaVal(a,re);
+ X.caixa=g(/^caixa\t/);X.bensTotal=g(/^total estimado dos bens/);X.aj=g(/remuneracao da administradora/);X.trab=g(/creditos trabalhistas/);X.extra=g(/creditos extraconcursais/);X.disponivel=g(/^disponivel para a classe/);X.saldoDinheiro=g(/^saldo da transacao a pagar/);X.aporte=g(/diferenca a cobrir com aporte/);
+ const tx=a.linhas.join("\n");let m=tx.match(/Duplicatas a receber \((\d+)% de R\$ ([\d.,]+)\)/);if(m){X.duppct=+m[1]/100;X.dup=nBR(m[2])}
+ m=tx.match(/Estoques, imobilizado e bens em comodato \((\d+)% de R\$ ([\d.,]+)\)/);if(m){X.benspct=+m[1]/100;X.bens=nBR(m[2])}
+ m=tx.match(/\((\d+)% dos bens vendidos\)/);if(m)X.ajpct=+m[1]/100;return X}
+function dataSerial(v){if(typeof v==="number"&&v>30000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")}
+ if(typeof v==="string"){const m=v.match(/(\d{2})\/(\d{2})\/(\d{4})/);if(m)return m[3]+"-"+m[2]}return null}
+function extrFluxoXlsx(a){if(!a||!a.abas)return null;const ab=a.abas.find(x=>/premissas/i.test(x.nome));if(!ab)return null;const X={};
+ const M=[["inicio",/inicio das parcelas/],["caixa",/^caixa disponivel/],["mcaixa",/mes de entrada do caixa/],["dup",/^duplicatas a receber/],["duppct",/realizacao das duplicatas/],["mdup",/mes de recebimento/],["estoques",/^estoques/],["imob",/^imobilizado/],["benspct",/realizacao na venda/],["mvenda",/mes da venda/],["ajpct",/remuneracao do administrador/],["trab",/creditos trabalhistas/],["extra",/debitos extraconcursais/],["mextra",/meses para pagar/],["sobra",/parcela da sobra/],["saldoPrev",/saldo previdenciario/],["pprev",/prazo previdenciario/],["saldoDem",/saldo dos demais/],["pdem",/prazo dos demais/],["parcPrev",/^parcela previdenciaria/],["parcDem",/^parcela dos demais/]];
+ for(const r of ab.rows){const lab=sa(r[0]||"");const m=M.find(([k,re])=>re.test(lab)&&X[k]==null);if(m)X[m[0]]=r[1]}
+ X.inicio=dataSerial(X.inicio);
+ const rs=a.abas.find(x=>/resumo/i.test(x.nome));if(rs){const t=rs.rows.find(r=>sa(r[0])==="total");if(t)X.resumo={entradas:t[2],extras:t[3],parcelas:t[4],amort:t[5],aporte:t[6]}}
+ return X}
+function lerComposicao(a){const rows=a.abas?a.abas.flatMap(x=>x.rows.map(r=>[...r])):(a.linhas||[]).map(splitCsv);let h=-1,col={};
+ for(let i=0;i<Math.min(rows.length,60);i++){const r=rows[i].map(x=>sa(x));const ip=r.findIndex(x=>/principal/.test(x));if(ip>=0&&r.some(x=>/(multa|juros|encargo)/.test(x))){h=i;col={ins:r.findIndex(x=>/inscri|numero|^n[o°.]*$/.test(x)),pr:ip,mu:r.findIndex(x=>/multa/.test(x)),ju:r.findIndex(x=>/juros/.test(x)),en:r.findIndex(x=>/encargo/.test(x))};break}}
+ if(h<0||col.ins<0)return null;const out={};
+ for(const r of rows.slice(h+1)){const id=String(r[col.ins]??"").replace(/\D/g,"");if(id.length<6)continue;const g=i=>i>=0?(nAny(r[i])||0):0;out[id]={principal:g(col.pr),multa:g(col.mu),juros:g(col.ju),enc:g(col.en)}}
+ return Object.keys(out).length?out:null}
+function placeholders(a){if(!a.linhas||a.tipo!=="docx")return[];const out=[];for(const l of a.linhas){for(const m of l.matchAll(/\[[^\[\]\n]{4,}\]/g))out.push(m[0].length>130?m[0].slice(0,127)+"…]":m[0])}return[...new Set(out)]}
+function identidade(arqs){for(const a of arqs){const t=(a.cabecalho||"")+"\n"+(a.linhas||[]).slice(0,40).join("\n");const m=t.match(/([^\n–]{3,90}?)\s+[–-]\s+CNPJ\s+(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);if(m)return{nome:m[1].trim(),cnpj:m[2]}}
+ for(const a of arqs){const m=(a.texto||"").match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);if(m)return{nome:"",cnpj:m[0]}}return{nome:"",cnpj:""}}
+function regimeSituacao(arqs){const q=arqs.find(a=>a.papel==="qualificacao"),t=sa(arqs.map(a=>a.texto||"").join(" ").slice(0,200000));
+ return{lucroReal:q?/regime de tributacao\W+lucro real/.test(sa(q.linhas.join(" "))):null,falencia:/massa falida|falencia decretada/.test(t),pgfn:/portaria pgfn|procuradoria-geral da fazenda/.test(t),rfb:/portaria rfb|receita federal/.test(t)}}
+
+/* ---------- cálculo ---------- */
+const ymStr=(y,m)=>y+"-"+String(m).padStart(2,"0");
+function fluxoMassa(S,corrigir){const F=S.fluxo,[y0,m0]=ym(F.inicio),sel=S.selic,ad=P.correcao.adicional_mes_pagamento;
+ const venda=F.bens*F.benspct,aj=venda*F.ajpct;let sP=S.prev.base,sD=S.dem.base,cash=0;const rows=[],N=Math.max(S.prazoPrev,S.prazoDem,F.mvenda);
+ for(let t=1;t<=N;t++){const[y,m]=addMeses(y0,m0,t-1);
+  const ent=(t===F.mcaixa?F.caixa:0)+(t===F.mdup?F.dup*F.duppct:0)+(t===F.mvenda?venda:0);cash+=ent;
+  const ext=t<=F.mextra?F.extra/F.mextra:0,ajm=t===F.mvenda?aj:0,trb=t===F.mvenda?F.trab:0,need=ext+ajm+trb,pg=Math.min(cash,need);cash-=pg;let ap=need-pg;
+  const acc=corrigir?Math.pow(1+sel,t-1):1,fator=acc+(corrigir?ad:0);
+  const bp=sP>0?(t===S.prazoPrev?sP:Math.min(S.prev.parcela,sP)):0,bd=sD>0?(t===S.prazoDem?sD:Math.min(S.dem.parcela,sD)):0;
+  const pP=bp*fator,pD=bd*fator,entr=t===1?S.entradaTot:0,parc=pP+pD+entr;
+  if(t>=F.mvenda){const u=Math.min(cash,parc);cash-=u;ap+=parc-u}else ap+=parc;
+  sP-=bp;sD-=bd;let cashAm=0;
+  if(t===F.mvenda&&F.sobra>0){const sob=cash*F.sobra,aP=Math.min(sob/acc,sP),cP=aP*acc,aD=Math.min((sob-cP)/acc,sD),cD=aD*acc;sP-=aP;sD-=aD;cashAm=cP+cD;cash-=cashAm}
+  rows.push({t,mes:String(m).padStart(2,"0")+"/"+y,ano:Math.floor((t-1)/12)+1,entradas:ent,aj:ajm,trab:trb,ext,parcPrev:pP,parcDem:pD,entrada:entr,amort:cashAm,saldoPrev:sP*acc,saldoDem:sD*acc,aporte:ap,caixa:cash})}
+ const tot=k=>rows.reduce((s,r)=>s+r[k],0);
+ const anos=[];rows.forEach(r=>{let a=anos[r.ano-1];if(!a)a=anos[r.ano-1]={ano:r.ano,entradas:0,saidas:0,parcelas:0,amort:0,aporte:0,saldo:0};a.entradas+=r.entradas;a.saidas+=r.aj+r.trab+r.ext;a.parcelas+=r.parcPrev+r.parcDem+r.entrada;a.amort+=r.amort;a.aporte+=r.aporte;a.saldo=r.saldoPrev+r.saldoDem});
+ const parado=rows.filter(r=>r.t<F.mvenda&&r.caixa>0&&(r.parcPrev+r.parcDem)>0);
+ return{rows,anos,tot:{entradas:tot("entradas"),extras:tot("aj")+tot("trab")+tot("ext"),parcelas:tot("parcPrev")+tot("parcDem")+tot("entrada"),amort:tot("amort"),aporte:tot("aporte")},caixaParado:parado.length?Math.max(...parado.map(r=>r.caixa)):0,mesesParado:parado.length,disponivel:venda+F.caixa+F.dup*F.duppct-aj-F.trab-F.extra}}
+function gerarMassa(S){
+ const T=r2(sum(S.insc,x=>x.valor)),porNat={prev:0,trib:0,nao:0};S.pctPrincipal=T?S.principal/T:0;S.insc.forEach(x=>porNat[x.nat]+=x.valor);
+ // composição: oficial (arquivo do Regularize) ou estimada por percentual
+ let comp=S.composicao||null,casadas=0,divComp=0;
+ const prin={},acr={};["prev","trib","nao"].forEach(k=>{prin[k]=0;acr[k]=0});
+ S.insc.forEach(x=>{const id=String(x.num).replace(/\D/g,""),k=comp&&comp[id];
+  if(k){casadas++;const tt=k.principal+k.multa+k.juros+k.enc;if(Math.abs(tt-x.valor)>0.05)divComp++;prin[x.nat]+=k.principal;acr[x.nat]+=x.valor-k.principal}
+  else{const p=x.valor*S.pctPrincipal;prin[x.nat]+=p;acr[x.nat]+=x.valor-p}});
+ const oficial=!!comp&&casadas===S.insc.length&&divComp===0;
+ const deb=["prev","trib","nao"].filter(k=>porNat[k]>0).map(k=>({processo:NATROT[k]+" — "+S.insc.filter(x=>x.nat===k).length+" inscrição(ões) em dívida ativa",tributo:NATROT[k],fase:"Dívida ativa",orgao:"PGFN",principal:r2(prin[k]),multa:0,juros:r2(acr[k]),encargos:0,deposito:0,previdenciario:k==="prev",contencioso_ativo:true,exigibilidade_suspensa:true,composicao_estimada:!oficial}));
+ const acrT=r2(sum(deb,d=>d.juros)),c={contribuinte:{razao_social:S.nome,cnpj_cpf:S.cnpj,situacao:"falencia",regime:"lucro_real",tipo:"demais"},debitos:deb,capag:{classe:"D"},pf_bcn:{usar:true,prejuizo_fiscal_proprio:S.pf,base_negativa_proprio:S.bcn},proposta:{entrada_pct:S.entradaPct,prazo_meses:S.prazoPrev,usar_pf_bcn:true,data_protocolo_prevista:S.dataProt,desconto_pedido:acrT}};
+ const ref=refData(c),s=simular(c,ref,{capag:0,classe:"D",desconto:acrT,usarPf:true,entrada:S.entradaPct,prazo:S.prazoPrev,rotulo:"PGFN / massa falida"});
+ const sh=T?porNat.prev/T:0,cashPrev=r2(s.cash*sh),cashDem=r2(s.cash-cashPrev),ep=S.entradaPct;
+ S.prev={saldo:cashPrev,entrada:r2(cashPrev*ep),base:r2(cashPrev-cashPrev*ep)};S.prev.parcela=r2(S.prev.base/S.prazoPrev);
+ S.dem={saldo:cashDem,entrada:r2(cashDem*ep),base:r2(cashDem-cashDem*ep)};S.dem.parcela=r2(S.dem.base/S.prazoDem);S.entradaTot=r2(S.prev.entrada+S.dem.entrada);
+ const A=fluxoMassa(S,false),B=fluxoMassa(S,true);
+ return{T,porNat,deb,c,s,ref,sh,A,B,oficial,casadas,divComp,acrT}}
+
+/* ---------- conferência, regras, pendências ---------- */
+function montarAnalise(S,R,X){
+ const rows=[],cmp=(item,prog,doc,fonte)=>rows.push({item,prog,doc,fonte,st:doc==null?"—":same(prog,doc)?"OK":"DIVERGE"}),cnt=(item,prog,doc,fonte)=>rows.push({item,prog:String(prog),doc:doc==null?null:String(doc),fonte,st:doc==null?"—":prog===doc?"OK":"DIVERGE",txt:true});
+ const rs=X.insc.resumo,req=X.req||{},cert=X.cert,sit=X.sit,fx=X.fx,exe=X.exe,cr=X.cred;
+ if(rs.total){cmp("Total das inscrições (soma das linhas × quadro-resumo da relação)",R.T,rs.total.valor,"doc. 14");cnt("Nº de inscrições (linhas × quadro-resumo)",S.insc.length,rs.total.qtd,"doc. 14")}
+ ["prev","trib","nao"].forEach(k=>{if(rs[k])cmp("Total "+NATROT[k].toLowerCase()+" (soma × quadro-resumo)",R.porNat[k],rs[k].valor,"doc. 14")});
+ if(req.consolidado!=null)cmp("Valor consolidado (soma das inscrições × requerimento)",R.T,req.consolidado,"doc. 02");
+ if(req.qtd!=null)cnt("Nº de inscrições (relação × requerimento)",S.insc.length,req.qtd,"doc. 02");
+ if(req.principal!=null)cmp("Principal"+(R.oficial?"":" (estimado) — programa × requerimento"),r2(sum(R.deb,d=>d.principal)),req.principal,"doc. 02");
+ if(req.acrescimos!=null)cmp("Multa, juros e encargo legal",R.acrT,req.acrescimos,"doc. 02");
+ if(req.desconto!=null)cmp("Desconto (100% dos acréscimos)",R.s.desconto,req.desconto,"doc. 02");
+ if(req.saldoPos!=null)cmp("Saldo após o desconto",R.s.saldo1,req.saldoPos,"doc. 02");
+ if(req.pfbcn!=null)cmp("PF/BCN utilizado (70% do saldo)",R.s.pf_total,req.pfbcn,"doc. 02");
+ if(cert&&cert.usado!=null)cmp("PF/BCN utilizado (programa × certificação)",R.s.pf_total,cert.usado,"doc. 13");
+ if(req.dinheiro!=null)cmp("Saldo a pagar em dinheiro",R.s.cash,req.dinheiro,"doc. 02");
+ if(req.saldoPrev!=null)cmp("Saldo previdenciário em dinheiro",S.prev.saldo,req.saldoPrev,"doc. 02");
+ if(req.parcPrev!=null)cmp("Parcela previdenciária ("+S.prazoPrev+"x)",S.prev.parcela,req.parcPrev,"doc. 02");
+ if(req.saldoDem!=null)cmp("Saldo dos demais créditos em dinheiro",S.dem.saldo,req.saldoDem,"doc. 02");
+ if(req.parcDem!=null)cmp("Parcela dos demais créditos ("+S.prazoDem+"x)",S.dem.parcela,req.parcDem,"doc. 02");
+ if(req.pf!=null)cmp("Saldo de prejuízo fiscal (requerimento × certificação do contador)",req.pf,cert?cert.pf:null,"docs. 02 e 13");
+ if(req.bcn!=null)cmp("Saldo de base negativa da CSLL (requerimento × certificação)",req.bcn,cert?cert.bcn:null,"docs. 02 e 13");
+ if(cert&&R.s.usos.length){const u=R.s.usos.find(x=>/fiscal/i.test(x.nome));if(u&&cert.pfCred!=null)cmp("Crédito do prejuízo fiscal (saldo × 25%)",u.credito,cert.pfCred,"doc. 13")}
+ if(sit){if(sit.bensTotal!=null)cmp("Total estimado dos bens (programa × situação econômica)",r2(R.A.tot.entradas),sit.bensTotal,"doc. 04");
+  if(sit.disponivel!=null)cmp("Disponível para a classe tributária",r2(R.A.disponivel),sit.disponivel,"doc. 04");
+  if(sit.saldoDinheiro!=null)cmp("Saldo a pagar em dinheiro (programa × situação econômica)",R.s.cash,sit.saldoDinheiro,"doc. 04");
+  if(sit.aporte!=null)cmp("Aporte de terceiros (fluxo × situação econômica)",r2(R.A.tot.aporte),sit.aporte,"doc. 04")}
+ if(fx&&fx.resumo){const q=fx.resumo;cmp("Fluxo: parcelas da transação (programa × planilha 06)",r2(R.A.tot.parcelas),q.parcelas,"planilha 06");cmp("Fluxo: amortização extraordinária",r2(R.A.tot.amort),q.amort,"planilha 06");cmp("Fluxo: aporte de terceiros",r2(R.A.tot.aporte),q.aporte,"planilha 06");cmp("Fluxo: entradas da massa",r2(R.A.tot.entradas),q.entradas,"planilha 06")}
+ if(exe&&Object.keys(exe.ex).length){const g={};S.insc.forEach(x=>{if(x.exec){g[x.exec]=g[x.exec]||{qtd:0,valor:0};g[x.exec].qtd++;g[x.exec].valor+=x.valor}});
+  Object.entries(exe.ex).forEach(([k,v])=>{const p=g[k];rows.push({item:"Execução fiscal "+k+" (inscrições / valor)",prog:p?p.qtd+" / "+brl(p.valor):"não consta na relação",doc:v.qtd+" / "+brl(v.valor),fonte:"docs. 14 × 12",st:p&&p.qtd===v.qtd&&same(p.valor,v.valor)?"OK":"DIVERGE",dec:false,txt:true})});
+  Object.keys(g).filter(k=>!exe.ex[k]).forEach(k=>rows.push({item:"Execução fiscal "+k,prog:g[k].qtd+" / "+brl(g[k].valor),doc:"não consta no doc. 12",fonte:"docs. 14 × 12",st:"DIVERGE",dec:false,txt:true}));
+  if(exe.total){const aj=S.insc.filter(x=>x.exec);cmp("Total ajuizado (soma das execuções × doc. 12)",r2(sum(aj,x=>x.valor)),exe.total.valor,"docs. 14 × 12");rows.push({item:"Qtd. ajuizada (relação × doc. 12)",prog:String(aj.length),doc:String(exe.total.qtd),fonte:"docs. 14 × 12",st:aj.length===exe.total.qtd?"OK":"DIVERGE",txt:true})}}
+ if(cr){rows.push({item:"Relação de credores: inscrições da PGFN (qtd.) × proposta",prog:String(S.insc.length),doc:String(cr.qtd),fonte:"docs. 14 × 07",st:cr.qtd===S.insc.length?"OK":"DIVERGE",txt:true});cmp("Relação de credores: valor da PGFN × proposta",R.T,cr.valor,"docs. 14 × 07")}
+ return rows}
+function regrasMassa(S,R,X,rows){const out=[],add=(t,st,d,b)=>out.push({titulo:t,status:st,detalhe:d,base:b}),s=R.s,pm=P.prazo_max_meses;
+ add("Modalidade",INFO,"Massa falida: transação individual, qualquer valor.","Seus documentos citam Portaria PGFN 6.757/2022, arts. 46, II, 49 e 50 — confira o texto vigente");
+ add("Desconto só sobre multa, juros e encargos",OK,"O principal permanece integral ("+brl(r2(sum(R.deb,d=>d.principal)))+").","Lei 13.988/2020, art. 11, I");
+ add("Desconto dentro do teto de "+pct(s.teto_pct,0),s.excede?BLOQ:OK,`Desconto ${brl(s.desconto)} = ${s.desc_pct.toFixed(1).replace(".",",")}% do total; máximo permitido ${brl(s.desconto_max)}.`,"Lei 13.988/2020, art. 11, §2º, I");
+ add("Prazo previdenciário",S.prazoPrev>pm.previdenciario?BLOQ:OK,`${S.prazoPrev} meses (máximo ${pm.previdenciario}).`,"CF, art. 195, §11");
+ add("Prazo dos demais créditos",S.prazoDem>pm.padrao?BLOQ:OK,`${S.prazoDem} meses (máximo ${pm.padrao} na regra geral).`,"Lei 13.988/2020, art. 11, §2º");
+ add("PF/BCN até "+pct(P.pf_bcn.limite_pct_saldo,0)+" do saldo após o desconto",s.pf_total>s.pf_limite+0.01?BLOQ:OK,`Usado ${brl(s.pf_total)} de limite ${brl(s.pf_limite)}; crédito disponível ${brl(sum(s.usos.length?s.usos:[],u=>u.credito))}.`,"Lei 13.988/2020, art. 11, IV");
+ if(s.rej.length)s.rej.forEach(r=>add("PF/BCN desconsiderado",ALERTA,r,"Portaria — PF/BCN"));
+ if(X.cert&&X.cert.total!=null&&s.pf_total>X.cert.total+0.01)add("Crédito certificado insuficiente",BLOQ,`Usado ${brl(s.pf_total)} > total certificado ${brl(X.cert.total)}.`,"doc. 13");
+ add("Composição das inscrições",R.oficial?OK:ALERTA,R.oficial?"Composição oficial (principal, multa, juros, encargo) importada para todas as inscrições: valores calculados sobre o oficial; o campo de principal estimado é ignorado.":(R.casadas?`Composição importada cobre só ${R.casadas} de ${S.insc.length} inscrições${R.divComp?` e ${R.divComp} linha(s) não somam o valor da inscrição`:""}: as demais usam principal ESTIMADO. `:"")+`Principal ESTIMADO em ${pct(S.pctPrincipal)} do total. Todos os números abaixo mudam quando vier a composição oficial do Regularize.`,"Portaria PGFN — relação das inscrições");
+ return out}
+function pontosCegos(S,R,X,rows){const av=[],A=R.A,B=R.B,F=S.fluxo;
+ av.push(`Sua planilha 06 NÃO corrige as parcelas pela Selic. Se o termo corrigir as parcelas (confirme na norma e no termo; não tenho certeza de como será aplicado), com Selic de ${pct(S.selic)} a.m. + ${pct(P.correcao.adicional_mes_pagamento,0)} no mês de pagamento (premissa a atualizar), o aporte necessário sobe de ${brl(r2(A.tot.aporte))} para cerca de ${brl(r2(B.tot.aporte))} (diferença ${brl(r2(B.tot.aporte-A.tot.aporte))}). O aporte prometido ao juízo precisa cobrir esse custo, ou a massa inadimple e a transação é rescindida.`);
+ if(A.mesesParado>0)av.push(`Nos meses anteriores à venda, ${brl(r2(A.caixaParado))} de caixa da massa ficam parados enquanto as parcelas são pagas com aporte de terceiros (${A.mesesParado} mês(es)). Usar esse caixa reduziria o aporte, mas deixaria a massa sem reserva para os extraconcursais.`);
+ av.push(`Toda a estimativa de bens usa realização de ${pct(F.benspct,0)} dos valores contábeis (estoques ${brl(F.bens)}). Se o laudo de avaliação vier diferente, a amortização da venda (hoje ${brl(r2(A.tot.amort))}) e o aporte mudam; a sobra é só ${pct(F.sobra,0)} da venda depois de pagar administrador e trabalhistas.`);
+ if(!S.fonteAporte.trim())av.push(`Aporte de terceiros de ${brl(r2(A.tot.aporte))} SEM fonte nem instrumento de compromisso. Sem isso, o plano não tem lastro: a PGFN tende a indeferir ou a massa não cumpre.`);
+ const cr=X.cred;if(cr&&(cr.qtd!==S.insc.length||!same(cr.valor,R.T)))av.push(`A relação de credores lista ${cr.qtd} inscrições da PGFN (${brl(cr.valor)}), mas a proposta inclui ${S.insc.length} (${brl(R.T)}): ${cr.qtd-S.insc.length} inscrição(ões) / ${brl(r2(cr.valor-R.T))} fora da proposta. Defina e justifique as que ficam de fora (prescrição, pagamento etc.) ou a transação é parcial.`);
+ if(R.s.pf_total>0)av.push(`Uso de PF/BCN de ${brl(R.s.pf_total)} consome ${brl(R.s.usos.reduce((a,u)=>a+u.base_consumida,0))} de base de prejuízo; o saldo remanescente do prejuízo fiscal e da base negativa será baixado. O contador deve conciliar e-Lalur/e-Lacs, e a certificação precisa explicar por que os dois saldos são idênticos (R$ ${(S.pf).toLocaleString("pt-BR",{minimumFractionDigits:2})}).`);
+ av.push(`Transacionar é confissão irrevogável das 198 inscrições: a massa abre mão de discutir prescrição, nulidades e a própria composição. Antes de assinar, confirme que nenhuma inscrição incluída está prescrita ou paga (FGTS e execução citadas no seu LEIA_ANTES).`);
+ av.push(`Os parâmetros (tetos, prazos, percentuais) vêm da tabela do programa v${P.versao} e foram transcritos da norma sem conferência oficial: registre a conferência na aba Parâmetros antes de protocolar.`);
+ return av}
+function checklistMassa(arqs){const papeis=new Set(arqs.filter(a=>a.papel).map(a=>a.papel));const L=PAPEIS.map(p=>({num:p[2],desc:p[3],ok:papeis.has(p[0])}));
+ L.push({num:"06b",desc:"Fluxo de caixa projetado (planilha .xlsx)",ok:papeis.has("fluxo_xlsx")});return L}
+function pendenciasMassa(S,R,X,regras,rows,arqs){const p=[];
+ regras.filter(r=>r.status===BLOQ).forEach(r=>p.push(`BLOQUEIO — ${r.titulo}: ${r.detalhe}`));
+ rows.filter(r=>r.st==="DIVERGE").forEach(r=>p.push(`DIVERGÊNCIA — ${r.item}: programa ${r.txt?r.prog:brl(r.prog)} × documento ${r.txt?r.doc:brl(r.doc)} (${r.fonte})`));
+ arqs.filter(a=>a.papel).forEach(a=>{const ph=placeholders(a);if(ph.length)p.push(`PREENCHIMENTO — ${a.nomeCurto}: ${ph.length} campo(s) entre colchetes pendente(s)`)});
+ checklistMassa(arqs).filter(x=>!x.ok).forEach(x=>p.push(`DOCUMENTO — ${x.num} ${x.desc}: não importado`));
+ if(!R.oficial)p.push("COMPOSIÇÃO — importe a composição oficial das inscrições (Regularize: principal, multa, juros, encargo); até lá o principal é estimado.");
+ if(!S.fonteAporte.trim())p.push(`APORTE — informe a fonte do aporte de ${brl(r2(R.A.tot.aporte))} e junte o instrumento de compromisso.`);
+ const cf=conferencia(R.ref);if(!cf.ok)p.push("PARÂMETROS — "+cf.msg);
+ return p}
+
+/* ---------- interface ---------- */
+const tagT=(c,t)=>`<span class="tag ${c}">${t}</span>`;
+const pctIn=v=>String(+(v*100).toFixed(4)).replace(".",",");
+const inp=(id,rot,val,tip="text",w="")=>`<label class="small" style="display:inline-block;margin:3px 10px 3px 0">${rot}<br><input id="${id}" type="${tip}" value="${esc(val??"")}" style="${w?"width:"+w+";":""}padding:4px"></label>`;
+const numIn=id=>{const v=String($(id).value).trim();if(!v)return 0;const x=nAny(v.includes(",")||/\.\d{3}($|,)/.test(v)?v:v.replace(",","."));return x==null?0:x};
+const pctOut=id=>numIn(id)/100;
+function renderArqs(){const L=IMP.arqs;$("imp-arqs").innerHTML=!L.length?"":`<h3>Arquivos (${L.length})</h3>`+tab(["Arquivo","Tamanho","Identificado como","Situação","Campos pendentes"],L.filter(a=>!a.oculto).map(a=>{const p=PAPEIS.find(x=>x[0]===a.papel),ph=a.papel?placeholders(a).length:0;
+  return[esc(a.nome),(a.tam/1024).toFixed(0)+" KB",esc(p?p[2]+" — "+p[3]:a.papel==="fluxo_xlsx"?"06 — Fluxo de caixa (planilha)":a.papel==="composicao"?"Composição das inscrições (Regularize)":"—"),esc(a.status),ph?`<b>${ph}</b>`:"—"]}))}
+function prefill(){const arqs=IMP.arqs.filter(a=>a.status==="lido"),id=identidade(arqs),rg=regimeSituacao(arqs);
+ const X={insc:extrInscricoes(arqs),req:extrRequerimento(arqs.find(a=>a.papel==="requerimento")),exe:extrExecucoes(arqs.find(a=>a.papel==="processos_uniao")),cred:extrCredores(arqs.find(a=>a.papel==="credores")),cert:extrCertificacao(arqs.find(a=>a.papel==="certificacao")),sit:extrSituacao(arqs.find(a=>a.papel==="situacao")),fx:extrFluxoXlsx(arqs.find(a=>a.papel==="fluxo_xlsx")),rg,id};
+ const comp=arqs.filter(a=>a.papel==="composicao").map(lerComposicao).filter(Boolean);X.comp=comp.length?Object.assign({},...comp):null;IMP.X=X;
+ const f=X.fx||{},q=X.req||{},sit=X.sit||{},T=sum(X.insc.insc,x=>x.valor);
+ const prin0=q.principal??r2(T*0.45);
+ const hoje=new Date().toISOString().slice(0,10);
+ const v=(a,b,c)=>a??b??c;
+ const bens=r2(f.estoques!=null?(f.estoques||0)+(f.imob||0):(sit.bens??0));
+ $("imp-prem").innerHTML=`<h3>Premissas (preenchidas dos documentos; edite o que for preciso e clique em Gerar)</h3><div class="box">
+ ${inp("pm_nome","Requerente",id.nome,"text","330px")}${inp("pm_cnpj","CNPJ",id.cnpj,"text","160px")}${inp("pm_dprot","Data prevista do protocolo",hoje,"date")}<br>
+ ${inp("pm_prin","Principal (R$) — ESTIMADO até a composição oficial",String(prin0).replace(".",","),"text","150px")}${inp("pm_ent","Entrada (% do saldo em dinheiro)",pctIn(0),"text","80px")}${inp("pm_pprev","Prazo previdenciário (meses)",v(f.pprev,q.prazoPrev,60),"number","80px")}${inp("pm_pdem","Prazo demais créditos (meses)",v(f.pdem,q.prazoDem,120),"number","80px")}${inp("pm_selic","Selic mensal projetada (%)",pctIn(P.correcao.selic_mensal_projetada),"text","80px")}<br>
+ ${inp("pm_pf","Prejuízo fiscal (saldo)",v(q.pf,X.cert&&X.cert.pf,0),"text","140px")}${inp("pm_bcn","Base negativa CSLL (saldo)",v(q.bcn,X.cert&&X.cert.bcn,0),"text","140px")}
+ <h4 style="margin:8px 0 2px">Fluxo da massa</h4>
+ ${inp("pm_inicio","Início das parcelas (AAAA-MM)",v(f.inicio,"",new Date().getFullYear()+1+"-03"),"text","90px")}${inp("pm_caixa","Caixa",v(f.caixa,sit.caixa,0),"text","120px")}${inp("pm_mcaixa","Mês do caixa",v(f.mcaixa,"",1),"number","60px")}
+ ${inp("pm_dup","Duplicatas a receber",v(f.dup,sit.dup,0),"text","120px")}${inp("pm_duppct","Realização (%)",pctIn(v(f.duppct,sit.duppct,0.1)),"text","60px")}${inp("pm_mdup","Mês",v(f.mdup,"",6),"number","60px")}<br>
+ ${inp("pm_bens","Estoques + imobilizado + comodato",bens,"text","140px")}${inp("pm_benspct","Realização (%)",pctIn(v(f.benspct,sit.benspct,0.1)),"text","60px")}${inp("pm_mvenda","Mês da venda",v(f.mvenda,"",12),"number","60px")}${inp("pm_ajpct","Administrador judicial (% da venda)",pctIn(v(f.ajpct,sit.ajpct,0.05)),"text","60px")}<br>
+ ${inp("pm_trab","Trabalhistas (classe I)",v(f.trab,sit.trab,0),"text","120px")}${inp("pm_extra","Extraconcursais",v(f.extra,sit.extra,0),"text","120px")}${inp("pm_mextra","Meses p/ pagar extraconc.",v(f.mextra,"",6),"number","60px")}${inp("pm_sobra","Sobra da venda p/ a Fazenda (%)",pctIn(v(f.sobra,"",1)),"text","60px")}<br>
+ ${inp("pm_fonte","Fonte do aporte de terceiros (obrigatório para o gate)","","text","520px")}</div>
+ <p><button class="btn" onclick="gerarTransacao()">Gerar / recalcular a transação</button></p>`}
+function lerPremissas(){const X=IMP.X,insc=X.insc.insc;
+ return{nome:$("pm_nome").value.trim(),cnpj:$("pm_cnpj").value.trim(),dataProt:$("pm_dprot").value||new Date().toISOString().slice(0,10),insc,composicao:X.comp,principal:numIn("pm_prin"),entradaPct:pctOut("pm_ent"),prazoPrev:Math.max(1,numIn("pm_pprev")),prazoDem:Math.max(1,numIn("pm_pdem")),selic:pctOut("pm_selic"),pf:numIn("pm_pf"),bcn:numIn("pm_bcn"),fonteAporte:$("pm_fonte").value,
+  fluxo:{inicio:$("pm_inicio").value.trim(),caixa:numIn("pm_caixa"),mcaixa:numIn("pm_mcaixa")||1,dup:numIn("pm_dup"),duppct:pctOut("pm_duppct"),mdup:numIn("pm_mdup")||1,bens:numIn("pm_bens"),benspct:pctOut("pm_benspct"),mvenda:numIn("pm_mvenda")||12,ajpct:pctOut("pm_ajpct"),trab:numIn("pm_trab"),extra:numIn("pm_extra"),mextra:Math.max(1,numIn("pm_mextra")),sobra:pctOut("pm_sobra")}}}
+async function importarArquivos(files){const fs=[...files];if(!fs.length)return;$("imp-estado").textContent="Lendo "+fs.length+" arquivo(s)…";
+ for(const f of fs){const nome=f.webkitRelativePath||f.name;if(IMP.arqs.some(a=>a.nome===nome&&a.tam===f.size))continue;IMP.arqs.push(await lerArquivo(f))}
+ $("imp-estado").textContent="";renderArqs();const lidos=IMP.arqs.filter(a=>a.status==="lido");
+ if(!lidos.length){$("imp-prem").innerHTML="";$("imp-res").innerHTML='<div class="warn">Nenhum arquivo legível (.docx, .xlsx, .csv, .txt). PDFs e imagens não são lidos offline.</div>';return}
+ prefill();const X=IMP.X;
+ if(!X.insc.insc.length){$("imp-res").innerHTML='<div class="warn"><b>Não encontrei a relação das inscrições.</b> Importe o documento com a tabela (Nº, inscrição, natureza, data, execução fiscal, valor) em .docx ou .xlsx. Sem ela não há como calcular a transação.</div>';return}
+ gerarTransacao()}
+function limparImportacao(){IMP.arqs=[];IMP.R=null;IMP.S=null;$("imp-arqs").innerHTML="";$("imp-prem").innerHTML="";$("imp-res").innerHTML=""}
+function csvLinhas(L){return"﻿"+L.map(r=>r.map(x=>typeof x==="number"?String(r2(x)).replace(".",","):'"'+String(x??"").replace(/"/g,'""')+'"').join(";")).join("\r\n")}
+function gerarTransacao(){if(!IMP.X)return;const S=lerPremissas();let R;
+ try{R=gerarMassa(S)}catch(e){$("imp-res").innerHTML=`<div class="warn">Erro no cálculo: ${esc(e.message)}. Confira as premissas.</div>`;console.error(e);return}
+ const X=IMP.X,rows=montarAnalise(S,R,X),regras=regrasMassa(S,R,X,rows),av=pontosCegos(S,R,X,rows),chk=checklistMassa(IMP.arqs),pend=pendenciasMassa(S,R,X,regras,rows,IMP.arqs);
+ IMP.S=S;IMP.R=R;IMP.res={rows,regras,av,chk,pend,pronto:!pend.length};
+ const s=R.s,A=R.A,B=R.B,div=rows.filter(r=>r.st==="DIVERGE").length,ok=rows.filter(r=>r.st==="OK").length;
+ const phs=IMP.arqs.filter(a=>a.papel).map(a=>({a,ph:placeholders(a)})).filter(x=>x.ph.length);
+ const exec={};S.insc.forEach(x=>{const k=x.exec||"Não ajuizada";exec[k]=exec[k]||{q:0,v:0};exec[k].q++;exec[k].v+=x.valor});
+ $("imp-res").innerHTML=`<hr><h2>Transação gerada</h2>
+ <div class="box ${IMP.res.pronto?"good":"bad"}"><b>${IMP.res.pronto?"PRONTO PARA PROTOCOLO MANUAL":"NÃO PRONTO PARA PROTOCOLAR"}</b> — o programa não protocola (protocolo é manual, no Regularize/e-CAC, com o login do administrador judicial).${pend.length?`<details open><summary>${pend.length} pendência(s)</summary><ul>${pend.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""}</div>
+ <div class="grid"><div class="kpi">Total consolidado<b>${brl(R.T)}</b>${S.insc.length} inscrições</div><div class="kpi">Desconto<b>${brl(s.desconto)}</b>${s.desc_pct.toFixed(1).replace(".",",")}% do total</div><div class="kpi">PF/BCN utilizado<b>${brl(s.pf_total)}</b></div><div class="kpi">Saldo em dinheiro<b>${brl(s.cash)}</b></div><div class="kpi">Previdenciário<b>${S.prazoPrev}x ${brl(S.prev.parcela)}</b>saldo ${brl(S.prev.saldo)}</div><div class="kpi">Demais créditos<b>${S.prazoDem}x ${brl(S.dem.parcela)}</b>saldo ${brl(S.dem.saldo)}</div><div class="kpi">Aporte de terceiros (como a planilha 06)<b>${brl(r2(A.tot.aporte))}</b></div><div class="kpi">Aporte com Selic ${pct(S.selic)} a.m.<b>${brl(r2(B.tot.aporte))}</b>premissa</div></div>
+ <div class="warn"><b>Escopo.</b> Esta aba calcula pelas regras de PGFN/massa falida, a partir dos seus documentos. As abas Resumo, Triagem, Proposta e Declarações pertencem ao fluxo da Receita Federal (Caso em JSON) e <b>não</b> usam estes dados.</div>
+ <h3>Pontos cegos e alertas</h3>${av.map(a=>`<div class="warn">${esc(a)}</div>`).join("")}
+ <h3>Regras</h3>${tab(["Regra","Status","Detalhe","Base"],regras.map(r=>[esc(r.titulo),tag(r.status),esc(r.detalhe),esc(r.base)]))}
+ <h3>Conferência cruzada: programa × seus documentos</h3><p class="small">${ok} confere(m); ${div} diverge(m). Tolerância de R$ 0,05.</p>${tab(["Item","Programa","Documento","Fonte","Resultado"],rows.map(r=>[esc(r.item),r.txt?esc(r.prog):brl(r.prog),r.doc==null?"—":(r.txt?esc(r.doc):brl(r.doc)),esc(r.fonte),r.st==="OK"?tag("OK"):r.st==="DIVERGE"?tagT("BLOQUEIO","DIVERGE"):'<span class="small">não encontrado</span>']))}
+ <h3>Cascata</h3>${tab(["Item","Valor"],[["Total consolidado das inscrições",brl(R.T)],["Principal"+(R.oficial?"":" (ESTIMADO)"),brl(r2(sum(R.deb,d=>d.principal)))],["Multa, juros e encargo legal",brl(R.acrT)],["(–) Desconto (100% dos acréscimos; teto "+pct(s.teto_pct,0)+" = "+brl(s.teto_valor)+")",brl(s.desconto)],["Saldo após o desconto",brl(s.saldo1)],["Limite de PF/BCN (70%)",brl(s.pf_limite)],["(–) PF/BCN utilizado",brl(s.pf_total)],["Saldo a pagar em dinheiro",brl(s.cash)],["  Previdenciário ("+pct(R.sh,2)+" do total) — "+S.prazoPrev+" parcelas",brl(S.prev.saldo)],["  Demais créditos — "+S.prazoDem+" parcelas",brl(S.dem.saldo)]])}
+ ${s.usos.length?"<h3>Uso de PF/BCN</h3>"+tab(["Origem","Saldo (base)","Alíquota","Crédito","Utilizado","Base consumida","Base remanescente (baixa e-Lalur/e-Lacs)"],s.usos.map(u=>[esc(u.nome),brl(u.saldo_base),pct(u.aliquota,0),brl(u.credito),brl(u.usado),brl(u.base_consumida),brl(u.base_remanescente)])):""}
+ <h3>Fluxo da massa (reprodução da planilha 06)</h3>${tab(["Ano","Entradas da massa","Adm., trabalhistas e extraconc.","Parcelas","Amortização da venda","Aporte necessário","Saldo da transação no fim do ano"],A.anos.map(a=>[a.ano,brl(r2(a.entradas)),brl(r2(a.saidas)),brl(r2(a.parcelas)),brl(r2(a.amort)),brl(r2(a.aporte)),brl(r2(a.saldo))]).concat([["Total",brl(r2(A.tot.entradas)),brl(r2(A.tot.extras)),brl(r2(A.tot.parcelas)),brl(r2(A.tot.amort)),brl(r2(A.tot.aporte)),""]]))}
+ <details><summary>Fluxo mensal (${A.rows.length} meses)</summary>${tab(["Mês","Entradas","Adm.+trab.+extra","Parcela prev.","Parcela demais","Amortização","Aporte","Caixa","Saldo prev.","Saldo demais"],A.rows.map(r=>[r.mes,brl(r2(r.entradas)),brl(r2(r.aj+r.trab+r.ext)),brl(r2(r.parcPrev)),brl(r2(r.parcDem)),brl(r2(r.amort)),brl(r2(r.aporte)),brl(r2(r.caixa)),brl(r2(r.saldoPrev)),brl(r2(r.saldoDem))]))}</details>
+ <h3>Checklist documental</h3>${tab(["Nº","Documento","Situação"],chk.map(x=>[x.num,esc(x.desc),x.ok?tag("OK"):tagT("ALERTA","NÃO IMPORTADO")]).concat(EXTRAS_PGFN.map(e=>["—",esc(e),'<span class="small">conferir manualmente (anexe na aba Documentos)</span>'])))}
+ ${phs.length?"<h3>Campos entre colchetes ainda abertos nos documentos</h3>"+phs.map(x=>`<details><summary>${esc(x.a.nomeCurto)} (${x.ph.length})</summary><ul>${x.ph.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`).join(""):""}
+ <h3>Inscrições por execução fiscal</h3>${tab(["Execução fiscal","Inscrições","Valor"],Object.entries(exec).sort((a,b)=>b[1].v-a[1].v).map(([k,v])=>[esc(k),v.q,brl(r2(v.v))]))}
+ <h3>Saídas</h3><div class="row noprint"><button class="btn" onclick="exportarMassa('doc')">Memória de cálculo (Word)</button><button class="btn s" onclick="exportarMassa('print')">Imprimir / PDF</button><button class="btn s" onclick="exportarMassa('parecer')">Parecer e pendências (Word)</button><button class="btn s" onclick="exportarMassa('csvfluxo')">Fluxo mensal (CSV)</button><button class="btn s" onclick="exportarMassa('csvinsc')">Inscrições (CSV)</button><button class="btn s" onclick="exportarMassa('csvconf')">Conferência (CSV)</button><button class="btn s" onclick="exportarMassa('json')">Caso (JSON)</button><button class="btn" onclick="exportarMassa('zip')">Pacote completo (.zip)</button></div>`}
+function memoriaHTML(){const S=IMP.S,R=IMP.R,s=R.s,A=R.A,res=IMP.res;
+ return`<p style="text-align:center;text-indent:0"><b>MEMÓRIA DE CÁLCULO DA TRANSAÇÃO</b></p><p style="text-indent:0">${esc(S.nome||"Requerente")} — CNPJ ${esc(S.cnpj)} — posição de referência ${fd(R.ref)}. Gerado pelo programa a partir dos documentos importados. Valores sujeitos à composição oficial das inscrições${R.oficial?" (importada)":" (principal estimado em "+pct(S.pctPrincipal)+")"}.</p>
+ <h3>1. Cascata</h3>`+tab(["Item","Valor"],[["Total consolidado ("+S.insc.length+" inscrições)",brl(R.T)],["Principal",brl(r2(sum(R.deb,d=>d.principal)))],["Multa, juros e encargo legal",brl(R.acrT)],["Desconto",brl(s.desconto)],["Saldo após o desconto",brl(s.saldo1)],["PF/BCN utilizado (limite "+brl(s.pf_limite)+")",brl(s.pf_total)],["Saldo em dinheiro",brl(s.cash)],["Previdenciário: "+S.prazoPrev+" parcelas de "+brl(S.prev.parcela),brl(S.prev.saldo)],["Demais créditos: "+S.prazoDem+" parcelas de "+brl(S.dem.parcela),brl(S.dem.saldo)]])
+ +(s.usos.length?"<h3>2. Uso de PF/BCN</h3>"+tab(["Origem","Saldo (base)","Alíquota","Crédito","Utilizado","Base remanescente"],s.usos.map(u=>[esc(u.nome),brl(u.saldo_base),pct(u.aliquota,0),brl(u.credito),brl(u.usado),brl(u.base_remanescente)])):"")
+ +"<h3>3. Fluxo de caixa da massa</h3>"+tab(["Ano","Entradas","Adm./trab./extra.","Parcelas","Amortização","Aporte","Saldo da transação"],A.anos.map(a=>[a.ano,brl(r2(a.entradas)),brl(r2(a.saidas)),brl(r2(a.parcelas)),brl(r2(a.amort)),brl(r2(a.aporte)),brl(r2(a.saldo))]).concat([["Total",brl(r2(A.tot.entradas)),brl(r2(A.tot.extras)),brl(r2(A.tot.parcelas)),brl(r2(A.tot.amort)),brl(r2(A.tot.aporte)),""]]))
+ +`<p style="text-indent:0">Ordem de pagamento: a massa paga primeiro os extraconcursais (Lei 11.101, art. 84) e os trabalhistas (art. 83, I); depois, a classe tributária. Antes da venda dos bens, as parcelas saem de aporte de terceiros${S.fonteAporte.trim()?" ("+esc(S.fonteAporte)+")":" ("+PH("fonte do aporte")+")"}.</p>`
+ +"<h3>4. Premissas</h3>"+tab(["Premissa","Valor"],[["Caixa",brl(S.fluxo.caixa)],["Duplicatas × realização",brl(S.fluxo.dup)+" × "+pct(S.fluxo.duppct,0)],["Estoques e imobilizado × realização",brl(S.fluxo.bens)+" × "+pct(S.fluxo.benspct,0)],["Administrador judicial",pct(S.fluxo.ajpct,0)+" dos bens vendidos"],["Trabalhistas",brl(S.fluxo.trab)],["Extraconcursais",brl(S.fluxo.extra)+" em "+S.fluxo.mextra+" meses"],["Início das parcelas",esc(S.fluxo.inicio)]])}
+function parecerMassaHTML(){const S=IMP.S,R=IMP.R,res=IMP.res;
+ return`<p style="text-align:center;text-indent:0"><b>PARECER INTERNO — NÃO PROTOCOLAR</b></p><p style="text-indent:0">${esc(S.nome)} — ${fd(R.ref)} — parâmetros v${P.versao}<br><b>STATUS: ${res.pronto?"PRONTO PARA PROTOCOLO MANUAL":"NÃO PRONTO"}</b></p>`
+ +(res.pend.length?"<h3>Pendências</h3><ul>"+res.pend.map(x=>`<li>${esc(x)}</li>`).join("")+"</ul>":"")
+ +"<h3>Pontos cegos</h3><ul>"+res.av.map(x=>`<li>${esc(x)}</li>`).join("")+"</ul><h3>Regras</h3>"+tab(["Regra","Status","Detalhe","Base"],res.regras.map(r=>[esc(r.titulo),r.status,esc(r.detalhe),esc(r.base)]))
+ +"<h3>Conferência cruzada</h3>"+tab(["Item","Programa","Documento","Fonte","Resultado"],res.rows.map(r=>[esc(r.item),r.txt?esc(r.prog):brl(r.prog),r.doc==null?"—":(r.txt?esc(r.doc):brl(r.doc)),esc(r.fonte),r.st]))
+ +"<h3>Checklist</h3>"+tab(["Nº","Documento","Situação"],res.chk.map(x=>[x.num,esc(x.desc),x.ok?"importado":"NÃO IMPORTADO"]))
+ +"<h3>Campos entre colchetes</h3>"+IMP.arqs.filter(a=>a.papel).map(a=>({a,ph:placeholders(a)})).filter(x=>x.ph.length).map(x=>`<p style="text-indent:0"><b>${esc(x.a.nomeCurto)}</b></p><ul>${x.ph.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`).join("")}
+function csvConf(){return csvLinhas([["Item","Programa","Documento","Fonte","Resultado"]].concat(IMP.res.rows.map(r=>[r.item,r.prog,r.doc==null?"":r.doc,r.fonte,r.st])))}
+function csvFluxoMassa(){const A=IMP.R.A;return csvLinhas([["Mês","Entradas","Adm.","Trabalhistas","Extraconcursais","Parcela prev.","Parcela demais","Entrada","Amortização","Aporte","Caixa","Saldo prev.","Saldo demais"]].concat(A.rows.map(r=>[r.mes,r.entradas,r.aj,r.trab,r.ext,r.parcPrev,r.parcDem,r.entrada,r.amort,r.aporte,r.caixa,r.saldoPrev,r.saldoDem])))}
+function csvInsc(){return csvLinhas([["Nº","Inscrição","Natureza","Inscrita em","Execução fiscal","Valor"]].concat(IMP.S.insc.map(x=>[x.n,x.num,NATROT[x.nat],x.data,x.exec||"Não ajuizada",x.valor])))}
+function casoGerado(){const R=IMP.R,S=IMP.S;return JSON.stringify({_aviso:"Gerado pelo programa a partir de documentos importados (PGFN/massa falida). Principal "+(R.oficial?"OFICIAL":"ESTIMADO")+".",orgao:"PGFN",caso_id:slug(S.nome||"caso"),contribuinte:R.c.contribuinte,debitos:R.deb,pf_bcn:R.c.pf_bcn,proposta:R.c.proposta,inscricoes:S.insc,premissas:{prazoPrev:S.prazoPrev,prazoDem:S.prazoDem,entradaPct:S.entradaPct,selic:S.selic,fluxo:S.fluxo,fonteAporte:S.fonteAporte},resultado:{total:R.T,desconto:R.s.desconto,pf_bcn:R.s.pf_total,dinheiro:R.s.cash,previdenciario:S.prev,demais:S.dem,aporte_sem_selic:r2(R.A.tot.aporte),aporte_com_selic:r2(R.B.tot.aporte)}},null,2)}
+function exportarMassa(k){if(!IMP.R)return;const nome=slug(IMP.S.nome||"transacao");
+ if(k==="doc")baixarBlob("Memoria_de_calculo_"+nome+".doc",new Blob([wordDoc("Memória de cálculo",memoriaHTML())],{type:"application/msword"}));
+ else if(k==="parecer")baixarBlob("INTERNO_Parecer_pendencias_"+nome+".doc",new Blob([wordDoc("Parecer interno",parecerMassaHTML())],{type:"application/msword"}));
+ else if(k==="print"){$("pk").innerHTML=memoriaHTML();imprimir("s-pk")}
+ else if(k==="csvfluxo")baixarBlob("fluxo_mensal_"+nome+".csv",new Blob([csvFluxoMassa()],{type:"text/csv"}));
+ else if(k==="csvinsc")baixarBlob("inscricoes_"+nome+".csv",new Blob([csvInsc()],{type:"text/csv"}));
+ else if(k==="csvconf")baixarBlob("conferencia_"+nome+".csv",new Blob([csvConf()],{type:"text/csv"}));
+ else if(k==="json")baixarBlob("caso_gerado_"+nome+".json",new Blob([casoGerado()],{type:"application/json"}));
+ else if(k==="zip"){const f=[{nome:"01_Memoria_de_calculo.doc",dados:enc8(wordDoc("Memória de cálculo",memoriaHTML()))},{nome:"02_INTERNO_Parecer_e_pendencias.doc",dados:enc8(wordDoc("Parecer interno",parecerMassaHTML()))},{nome:"03_fluxo_mensal.csv",dados:enc8(csvFluxoMassa())},{nome:"04_inscricoes.csv",dados:enc8(csvInsc())},{nome:"05_conferencia.csv",dados:enc8(csvConf())},{nome:"06_caso_gerado.json",dados:enc8(casoGerado())},
+  {nome:"00_LEIA-ME.txt",dados:enc8("Pacote gerado pelo programa. NÃO protocola: o protocolo é manual.\r\nStatus: "+(IMP.res.pronto?"PRONTO PARA PROTOCOLO MANUAL":"NÃO PRONTO")+"\r\n\r\nPendências:\r\n"+(IMP.res.pend.join("\r\n")||"nenhuma")+"\r\n\r\nOs arquivos 02 a 05 são internos: não anexe ao processo.\r\n")}];
+  IMP.arqs.filter(a=>a.buf&&a.status==="lido").forEach(a=>f.push({nome:"documentos_importados/"+slug(a.nomeCurto),dados:new Uint8Array(a.buf)}));
+  baixarBlob("pacote_"+nome+".zip",zip(f))}}
+function iniciarImportacao(){const dz=$("imp-drop");["dragover","dragenter"].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.style.background="#e6edf7"}));["dragleave","drop"].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.style.background=""}));
+ dz.addEventListener("drop",async ev=>{const items=ev.dataTransfer.items,fs=[];const walk=async en=>{if(en.isFile)await new Promise(r=>en.file(f=>{fs.push(f);r()},r));else if(en.isDirectory){const rd=en.createReader();let l;do{l=await new Promise(r=>rd.readEntries(r,()=>r([])));for(const x of l)await walk(x)}while(l.length)}};
+  if(items&&items.length&&items[0].webkitGetAsEntry){for(const it of [...items]){const en=it.webkitGetAsEntry();if(en)await walk(en)}}else fs.push(...ev.dataTransfer.files);importarArquivos(fs)})}

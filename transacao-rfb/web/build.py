@@ -6,6 +6,7 @@ raiz = Path(__file__).resolve().parent.parent
 t = (Path(__file__).parent / "app.template.html").read_text(encoding="utf-8")
 P = json.loads(sorted((raiz / "dados").glob("parametros_*.json"))[-1].read_text(encoding="utf-8"))
 ex = json.loads((raiz / "exemplos" / "caso_exemplo.json").read_text(encoding="utf-8"))
-out = t.replace("__PARAMS__", json.dumps(P, ensure_ascii=False)).replace("__EXEMPLO__", json.dumps(ex, ensure_ascii=False))
+imp = (Path(__file__).parent / "importar.js").read_text(encoding="utf-8")
+out = t.replace("__IMPORTAR_JS__", imp).replace("__PARAMS__", json.dumps(P, ensure_ascii=False)).replace("__EXEMPLO__", json.dumps(ex, ensure_ascii=False))
 (raiz / "transacao_rfb.html").write_text(out, encoding="utf-8")
 print("ok", raiz / "transacao_rfb.html")
