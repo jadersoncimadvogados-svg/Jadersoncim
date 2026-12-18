@@ -1,0 +1,13 @@
+{
+  "contribuinte": "EMPRESA FICTÍCIA LTDA (exemplo, dados inventados)",
+  "tipo": "pj", "grupo": 2, "data_ciencia": "2026-12-10",
+  "divida_consolidada": 4000000,
+  "variaveis_capag_p": {"V1": 300000, "V2": 0, "V3": 20000, "V4": 2500000, "V5": 1800000, "V6": 3200000, "V8": 0, "V9": 150000, "V10": 0},
+  "efetiva": {
+    "resultado_operacional_anual": 120000,
+    "despesas": [{"desc": "Pró-labore e retiradas sócios", "valor": 90000, "justificada": false},
+                 {"desc": "Aluguel da sede", "valor": 60000, "justificada": true}],
+    "ativos": [{"desc": "Maquinário da linha de produção", "valor_liquidacao_forcada": 400000, "essencial_atividade": true},
+               {"desc": "Terreno ocioso", "valor_liquidacao_forcada": 250000, "essencial_atividade": false}]
+  }
+}
