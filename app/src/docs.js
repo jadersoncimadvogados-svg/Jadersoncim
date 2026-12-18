@@ -4,19 +4,37 @@ const C = CAPAG, esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<
 const dt = iso => iso ? iso.split("-").reverse().join("/") : "[__/__/____]";
 const blank = (v,ph="[PREENCHER]") => v ? esc(v) : `<span class="ph">${ph}</span>`;
 const hojeExt = () => new Date().toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"});
-const CSS = `@page{size:A4;margin:22mm 20mm}body{font:12pt/1.5 "Times New Roman",serif;color:#000}h1{font-size:14pt;text-align:center;text-transform:uppercase;margin:0 0 14pt}
-h2{font-size:12pt;margin:14pt 0 4pt}p{text-align:justify;margin:6pt 0}table{border-collapse:collapse;width:100%;font-size:10.5pt;margin:6pt 0}th,td{border:1px solid #000;padding:3pt 5pt;vertical-align:top}th{background:#eee}
-.r{text-align:right}.ph{background:#fff3b0;padding:0 2px}.sig{margin-top:34pt;display:flex;gap:30pt;flex-wrap:wrap}.sig div{flex:1;min-width:200pt;text-align:center;border-top:1px solid #000;padding-top:3pt;font-size:10.5pt}
-.aviso{border:1px solid #c00;color:#c00;padding:6pt;font:10pt Arial;margin-bottom:10pt}@media print{.aviso{display:none}.ph{background:none}}.blk{height:18pt}`;
-const wrap = (titulo, corpo, aviso) => `<!doctype html><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS}</style>${aviso?`<div class="aviso">${aviso}</div>`:""}${corpo}`;
+/* Formatação conforme a skill pecas-juridicas (Escritório Jaderson Cim): A4; Segoe UI 12 pt; corpo justificado, recuo esquerdo 1,25 cm,
+   1ª linha 0,75 cm, entrelinha simples, 12 pt antes/depois; títulos em faixa bege C4BC96; citações 10 pt negrito-itálico recuo 2 cm. */
+const CSS = `@page{size:A4;margin:0 0 1.5cm 0;@bottom-right{content:counter(page);font:10pt "Segoe UI",Arial,sans-serif;margin-right:2.54cm;vertical-align:top}}
+html,body{margin:0;padding:0}table.pg{width:100%;border:0;margin:0}table.pg>thead>tr>td,table.pg>tfoot>tr>td,table.pg>tbody>tr>td{border:0;padding:0;font-size:12pt}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font:12pt/normal "Segoe UI",Arial,Helvetica,sans-serif;color:#000;margin:0}
+.timbre{position:fixed;left:0;top:0;width:21cm;height:29.7cm;z-index:-1}
+.c{margin-left:3.79cm;margin-right:2.54cm}
+p{text-align:justify;text-indent:.75cm;margin:12pt 0}
+h1{background:#C4BC96;text-align:center;font-size:12pt;font-weight:700;text-transform:uppercase;margin:0 0 12pt;padding:2pt 4pt}
+h2{background:#C4BC96;text-align:justify;text-indent:.75cm;font-size:12pt;font-weight:700;text-transform:uppercase;margin:12pt 0;padding:2pt 4pt;break-after:avoid}
+h3{text-align:justify;text-indent:.75cm;font-size:12pt;font-weight:700;margin:12pt 0;break-after:avoid}
+table{border-collapse:collapse;width:100%;font-size:10pt;margin:12pt 0}th,td{border:1px solid #444;padding:3pt 5pt;vertical-align:top;text-indent:0}th{background:#eee3c3}
+td p{text-indent:0}.r{text-align:right}.ph{background:#fff3b0;padding:0 2px}
+.cit{margin:12pt 0 12pt 2cm;text-indent:0;font-size:10pt;font-weight:700;font-style:italic}
+.centro{text-align:center;text-indent:0;font-weight:700;margin:12pt 0}.data{text-align:center;text-indent:0;margin:18pt 0}
+.assin{text-align:center;text-indent:0;font-weight:700;margin-top:30pt;break-inside:avoid}
+.sig{margin-top:34pt;display:flex;gap:30pt;flex-wrap:wrap;break-inside:avoid}.sig div{flex:1;min-width:200pt;text-align:center;border-top:1px solid #000;padding-top:3pt;font-size:10.5pt}
+.aviso{border:1px solid #c00;color:#c00;padding:6pt;font:10pt Arial;margin:0 0 10pt}@media print{.aviso{display:none}.ph{background:none}}.blk{height:18pt}
+.item{padding:0 0 0 8pt;margin:8pt 0;break-inside:avoid;border-left:4px solid #888}.item p{text-indent:0;margin:4pt 0;font-size:11pt}.item h3{margin:6pt 0 4pt;text-indent:0}
+.p1{border-left-color:#b00020}.p2{border-left-color:#C4BC96}.tag{font:bold 8pt Arial;padding:1pt 5pt;border:1px solid #000;margin-left:6pt;text-transform:none}`;
+const wrap = (titulo, corpo, aviso) => `<!doctype html><meta charset="utf-8"><title>${esc(titulo)}</title><img class="timbre" src="${TIMBRE}"><style>${CSS}</style>${aviso?`<div class="aviso">${aviso}</div>`:""}<table class="pg"><thead><tr><td><div style="height:5.3cm"></div></td></tr></thead><tfoot><tr><td><div style="height:2.8cm"></div></td></tr></tfoot><tbody><tr><td><div class="c">${corpo}</div></td></tr></tbody></table>`;
 const partes = c => `<p><b>${blank(c.nome)}</b>, ${c.tipo==="pj"?"pessoa jurídica de direito privado inscrita no CNPJ sob o nº":"pessoa física inscrita no CPF sob o nº"} <b>${blank(c.doc)}</b>${c.endereco?`, com endereço em ${esc(c.endereco)}`:""}${c.tipo==="pj"?`, neste ato representada por <b>${blank(c.rep?.nome)}</b> (CPF ${blank(c.rep?.cpf)}), ${blank(c.rep?.cargo,"[cargo]")}`:""}`;
 const assin = (c, quem) => {
+  if(quem.length===1&&quem[0]==="adv") return `<p class="assin">Jaderson Cim<br>Advogado OAB/SC 33.863</p>`;
   const m = {rep:`${blank(c.rep?.nome,"[Representante legal]")}<br>${c.tipo==="pj"?"Representante legal":"Declarante"} — CPF ${blank(c.rep?.cpf,"[CPF]")}`,
     cont:`${blank(c.contador?.nome,"[Contador]")}<br>Contador — CRC ${blank(c.contador?.crc,"[CRC]")} — CPF ${blank(c.contador?.cpf,"[CPF]")}`,
     adv:`${blank(c.advogado?.nome,"[Advogado]")}<br>OAB ${blank(c.advogado?.oab,"[OAB/UF]")}`,
     perito:`${blank(c.perito?.nome,"[Avaliador]")}<br>${blank(c.perito?.conselho,"[CREA/CAU]")} — ART/RRT nº ${blank(c.perito?.art,"[__________]")}`};
   return `<div class="sig">${quem.map(q=>`<div>${m[q]}</div>`).join("")}</div>`; };
-const local = c => `<p style="margin-top:18pt">${blank(c.cidade,"[Cidade/UF]")}, ${hojeExt()}.</p>`;
+const local = c => `<p class="data">${esc(c.cidade||"São João Batista/SC")}, ${hojeExt()}.</p>`;
 
 function peticao(c, a){
   const p=a.p, e=a.e, ctt=c.contest||[];
@@ -27,18 +45,18 @@ function peticao(c, a){
   const corpo=`<h1>Pedido de revisão da capacidade de pagamento</h1>
 <p>À Procuradoria-Geral da Fazenda Nacional — Procuradoria da Fazenda Nacional competente</p>
 ${partes(c)}, vem, por seu advogado, com fundamento nos arts. 29 a 34-B da Portaria PGFN nº 6.757/2022, requerer a <b>revisão da capacidade de pagamento presumida (Capag-P)</b>, pelas razões a seguir.</p>
-<h2>I — Da tempestividade</h2><p>O contribuinte teve ciência da capacidade de pagamento em <b>${blank(dt(c.ciencia)&&c.ciencia?dt(c.ciencia):"","[data da ciência]")}</b>. O pedido é apresentado dentro do prazo de 30 dias do art. 29 ${prz?`(limite calculado em ${dt(prz.limite)}, contagem contínua; <span class="ph">conferir a forma de contagem</span>)`:""}.</p>
-<h2>II — Da classificação impugnada</h2>
+<h2>I – Da tempestividade</h2><p>O contribuinte teve ciência da capacidade de pagamento em <b>${blank(dt(c.ciencia)&&c.ciencia?dt(c.ciencia):"","[data da ciência]")}</b>. O pedido é apresentado dentro do prazo de 30 dias do art. 29 ${prz?`(limite calculado em ${dt(prz.limite)}, contagem contínua; <span class="ph">conferir a forma de contagem</span>)`:""}.</p>
+<h2>II – Da classificação impugnada</h2>
 <p>A PGFN apurou, para o grupo “${esc(p.nome)}”, Capag-P de <b>${C.brl(p.capag_p)}</b> frente a dívida de <b>${C.brl(a.divida)}</b> (inscrições em dívida ativa e dívida definitivamente constituída na RFB), resultando na classificação <b>${esc(a.rp.rating)}</b> (razão ${a.rp.razao.toFixed(2)}x).</p>
 <table><tr><th>Var.</th><th>Descrição</th><th>Valor</th><th>Coef.</th><th>Mult.</th><th>Contribuição</th></tr>${linhas}</table>
-<h2>III — Das razões da revisão</h2>${razoes}
+<h2>III – Das razões da revisão</h2>${razoes}
 <p>Sob a ótica da capacidade <b>efetiva</b>, o resultado operacional anual apurado é de <b>${C.brl(e.base)}</b>${e.glosa?`, acrescido de ${C.brl(e.glosa)} de despesas sem justificativa já consideradas`:""}, e o patrimônio líquido realizável (ativos não essenciais, a valor de liquidação forçada, conforme laudo anexo) é de <b>${C.brl(e.plr)}</b>. ${e.plr_essenciais>0?`Foram excluídos ${C.brl(e.plr_essenciais)} em ativos essenciais à atividade, conforme demonstrado no laudo.`:""}</p>
 <p class="ph">[Revisar: a Capag-E acima é simulação de triagem do programa, não cálculo oficial da PGFN. Ajustar ao que o contador/perito efetivamente demonstrarem.]</p>
-${(c.irr||[]).length?`<h2>IV — Da irrecuperabilidade (art. 25)</h2><p>Independentemente da capacidade de pagamento, concorrem as seguintes hipóteses: ${(c.irr||[]).map(k=>esc(C.IRR[k]||k)).join("; ")}.</p>`:""}
-<h2>${(c.irr||[]).length?"V":"IV"} — Do pedido</h2>
+${(c.irr||[]).length?`<h2>IV – Da irrecuperabilidade (art. 25)</h2><p>Independentemente da capacidade de pagamento, concorrem as seguintes hipóteses: ${(c.irr||[]).map(k=>esc(C.IRR[k]||k)).join("; ")}.</p>`:""}
+<h2>${(c.irr||[]).length?"V":"IV"} – Do pedido</h2>
 <p>Requer-se: (a) o recebimento e processamento do pedido, com a juntada dos documentos do art. 30 e das declarações exigidas; (b) a revisão da Capag-P e a apuração da Capag-E com base nos documentos anexos; (c) a reclassificação do contribuinte; (d) a possibilidade de complementação de documentos e informações nos prazos do art. 31, §§ 1º e 2º. O contribuinte compromete-se a retificar as declarações fiscais que se mostrarem necessárias (art. 34, I) e a manter seus dados atualizados perante a Receita Federal (art. 33).</p>
-<h2>Documentos que instruem o pedido</h2><p>Conforme índice do dossiê anexo.</p>
-${local(c)}${assin(c,["adv"])}`;
+<h2>${(c.irr||[]).length?"VI":"V"} – Documentos que instruem o pedido</h2><p>Conforme índice do dossiê anexo.</p>
+<p class="centro">Nestes Termos,<br>Pede Deferimento.</p>${local(c)}${assin(c,["adv"])}`;
   return wrap("Pedido de revisão de Capag", corpo, "MINUTA — revise integralmente as razões antes de assinar. Campos amarelos são lacunas.");
 }
 
@@ -65,7 +83,7 @@ function laudo_ref(c){
   <p>Contratante: <b>${blank(c.nome)}</b> (${blank(c.doc)}). Avaliador: ${blank(c.perito?.nome,"[nome]")} — ${blank(c.perito?.conselho,"[CREA/CAU]")}.</p>
   <p><b>Objeto:</b> avaliação dos ativos abaixo a <b>valor de liquidação forçada</b>, conforme ABNT NBR 14.653, para instruir pedido de revisão de capacidade de pagamento perante a PGFN (Portaria 6.757/2022, art. 30, I). O laudo deve ser elaborado e assinado pelo profissional habilitado, com ART/RRT.</p>
   <table><tr><th>Ativo (valor de livros p/ referência)</th><th>Essencial à atividade?</th><th>Valor informado (R$)</th></tr>${linhas}</table>
-  <h2>Conteúdo mínimo do laudo</h2><p>Identificação e localização; metodologia e grau de fundamentação/precisão (NBR 14.653); data-base; valor de mercado e valor de liquidação forçada, com prazo de liquidação; ônus e gravames; fotos/vistoria; para cada ativo apontado como essencial: demonstração do impacto na continuidade da atividade; ART/RRT e assinatura.</p>
+  <h2>I – Conteúdo mínimo do laudo</h2><p>Identificação e localização; metodologia e grau de fundamentação/precisão (NBR 14.653); data-base; valor de mercado e valor de liquidação forçada, com prazo de liquidação; ônus e gravames; fotos/vistoria; para cada ativo apontado como essencial: demonstração do impacto na continuidade da atividade; ART/RRT e assinatura.</p>
   <p><b>Este documento não é o laudo.</b> O laudo é peça técnica do avaliador; o programa não o substitui.</p>${local(c)}${assin(c,["rep","perito"])}`);
 }
 function assinaturas(c){
@@ -149,21 +167,21 @@ function parecer(c,a){
   add(3,"Retificação de declarações e dados cadastrais","—","Se o pedido for deferido, o contribuinte deve retificar suas declarações fiscais, quando for o caso; e manter dados atualizados na Receita.","Port. 6.757/2022, art. 34, I e art. 33 [P6757].","Antes de protocolar, listar quais declarações (ECF, DCTF, DIRF, PGDAS-D) precisarão de retificação e confirmar com o contador.","Contador");
   it.sort((x,y)=>x.prio-y.prio);
   const lab={1:"BLOQUEANTE — resolver antes de protocolar",2:"IMPORTANTE",3:"CONFERÊNCIA"};
-  const blocos=it.map((x,i)=>`<div class="item p${x.prio}"><h2>${i+1}. ${esc(x.titulo)} <span class="tag">${lab[x.prio]}</span></h2>
+  const blocos=it.map((x,i)=>`<div class="item p${x.prio}"><h3>III.${i+1} – ${esc(x.titulo)} <span class="tag">${lab[x.prio]}</span></h3>
    <p><b>O que foi constatado:</b> ${esc(x.constat)}</p><p><b>Por que importa:</b> ${esc(x.porque)}</p><p><b>Fundamento:</b> ${esc(x.fund)}</p><p><b>Como corrigir:</b> ${esc(x.como)}</p><p><b>Responsável:</b> ${esc(x.quem)}</p></div>`).join("");
   const nb=it.filter(x=>x.prio===1).length;
   const rec = a.veredito.cod==="NAO"?"<b>Não protocolar o pedido de revisão no estado atual.</b>":a.veredito.cod==="PEDIR"?"O pedido é, em princípio, defensável — desde que os itens bloqueantes sejam sanados e a prova documental seja sólida.":"Os dados ainda não permitem recomendação segura.";
-  const css=`<style>.item{border:1px solid #999;padding:6pt 10pt;margin:8pt 0;page-break-inside:avoid}.item h2{margin:0 0 4pt;font-size:12pt}.tag{font:bold 8pt Arial;padding:1pt 5pt;border:1px solid #000;margin-left:6pt}.p1{border-left:5px solid #b00020}.p2{border-left:5px solid #d69e00}.p3{border-left:5px solid #888}.item p{margin:3pt 0;font-size:11pt}</style>`;
+  const css="";
   const fontes=Object.entries(FONTES).map(([k,v])=>`<tr><td>[${k}]</td><td>${esc(v)}</td></tr>`).join("");
   return wrap("Parecer técnico", css+`<h1>Parecer técnico — revisão de capacidade de pagamento (Capag)</h1>
   <p><b>Contribuinte:</b> ${blank(c.nome)} — ${blank(c.doc)} &nbsp; <b>Data:</b> ${hojeExt()}</p>
-  <h2>1. Resumo</h2><p>${rec} Foram identificados <b>${it.length}</b> pontos, dos quais <b>${nb}</b> bloqueantes.</p>
+  <h2>I – Resumo</h2><p>${rec} Foram identificados <b>${it.length}</b> pontos, dos quais <b>${nb}</b> bloqueantes.</p>
   <table><tr><td>Dívida considerada (PGFN + RFB definitiva)</td><td class="r">${brl(div)}</td></tr><tr><td>Capag-P (presumida)${c.rating_pgfn?` — classificação atual ${c.rating_pgfn}`:""}</td><td class="r">${brl(p.capag_p)} (${a.rp.rating})</td></tr><tr><td>Capag-E (simulação do programa)</td><td class="r">${brl(e.capag_e)} (${a.re.rating})</td></tr>${pz?`<tr><td>Prazo (30 dias; contagem a confirmar)</td><td class="r">${dt(pz.limite)} (${pz.restam<0?"vencido":pz.restam+" dias"})</td></tr>`:""}</table>
-  <h2>2. Enquadramento</h2><p>A capacidade de pagamento estima se o devedor paga todos os débitos em 5 anos (Port. PGFN 6.757/2022, art. 21) e determina a classificação A a D (art. 24). A revisão cabe em 30 dias da ciência (art. 29), com os documentos do art. 30 e as declarações do formulário; documentos faltantes podem ser sanados em 10 dias (art. 31 §1º). O objetivo útil da revisão é demonstrar capacidade <u>efetiva</u> menor que a presumida; revisar pode também elevar a capacidade e piorar a classificação.</p>
+  <h2>II – Enquadramento</h2><p>A capacidade de pagamento estima se o devedor paga todos os débitos em 5 anos (Port. PGFN 6.757/2022, art. 21) e determina a classificação A a D (art. 24). A revisão cabe em 30 dias da ciência (art. 29), com os documentos do art. 30 e as declarações do formulário; documentos faltantes podem ser sanados em 10 dias (art. 31 §1º). O objetivo útil da revisão é demonstrar capacidade <u>efetiva</u> menor que a presumida; revisar pode também elevar a capacidade e piorar a classificação.</p>
   ${ins?`<p><b>Dívida ativa lida do REGULARIZE:</b> ${ins.n} inscrições, ${brl(ins.soma)} (Simples ${brl(ins.simples)}; demais ${brl(ins.demais)}; ajuizadas ${brl(ins.ajuizadas)}; garantidas ${brl(ins.garantidas)}).</p>`:""}
-  <h2>3. Pontos a corrigir</h2>${blocos}
-  <h2>4. Ordem de trabalho sugerida</h2><p>(1) Resolver os pontos bloqueantes, começando pela conciliação contábil; (2) reemitir balanço, DRE e DFC realizados, assinados; (3) obter o laudo (NBR 14.653) se houver ativos a excluir; (4) preencher e assinar as declarações; (5) refazer a análise neste painel; (6) só então protocolar no REGULARIZE, dentro do prazo.</p>
-  <h2>5. Limites e verificação das fontes</h2><p>Este parecer é gerado automaticamente a partir dos dados inseridos e <b>deve ser revisado pelo advogado</b>. A Capag-E é simulação; a Portaria não fixa o limite numérico entre A e B; a contagem do prazo não é definida na norma. Citações marcadas [MEM] são de memória e precisam de conferência.</p>
+  <h2>III – Pontos a corrigir</h2>${blocos}
+  <h2>IV – Ordem de trabalho sugerida</h2><p>(1) Resolver os pontos bloqueantes, começando pela conciliação contábil; (2) reemitir balanço, DRE e DFC realizados, assinados; (3) obter o laudo (NBR 14.653) se houver ativos a excluir; (4) preencher e assinar as declarações; (5) refazer a análise neste painel; (6) só então protocolar no REGULARIZE, dentro do prazo.</p>
+  <h2>V – Limites e verificação das fontes</h2><p>Este parecer é gerado automaticamente a partir dos dados inseridos e <b>deve ser revisado pelo advogado</b>. A Capag-E é simulação; a Portaria não fixa o limite numérico entre A e B; a contagem do prazo não é definida na norma. Citações marcadas [MEM] são de memória e precisam de conferência.</p>
   <table><tr><th>Código</th><th>Fonte e grau de verificação</th></tr>${fontes}</table>${local(c)}${assin(c,["adv"])}`,"RASCUNHO GERADO — revise antes de usar.");
 }
 

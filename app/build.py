@@ -8,5 +8,5 @@ def put(tag, txt):
     global html; html = html.replace(f"/*{tag}*/", txt.replace("</script", "<\\/script").replace("</style", "<\\/style"))
 put("CSS", (src/"style.css").read_text())
 for k, p in lib.items(): put(k, p.read_text(encoding="utf-8"))
-for k, f in {"CORE": "core.js", "DOCS": "docs.js", "APP": "app.js"}.items(): put(k, (src/f).read_text(encoding="utf-8"))
+for k, f in {"CORE": "core.js", "TIMBRE": "timbre.js", "DOCS": "docs.js", "APP": "app.js"}.items(): put(k, (src/f).read_text(encoding="utf-8"))
 out = here/"capag_app.html"; out.write_text(html, encoding="utf-8"); print(out, len(html)//1024, "KB")

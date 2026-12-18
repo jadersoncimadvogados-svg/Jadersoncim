@@ -24,4 +24,6 @@ Arquivo único: baixe e abra no Chrome (duplo clique). Roda 100% local — nenhu
 4. **Assinaturas**: minuta do pedido, declarações exigidas, termo de referência do laudo (NBR 14.653) e mapa de quem assina o quê.
 5. **Dossiê**: ZIP na ordem de protocolo (arquivos intactos, assinaturas preservadas) ou PDF único com índice e folhas.
 
+Impressões (parecer, minutas, declarações) seguem a formatação da skill `pecas-juridicas` (A4, Segoe UI 12, recuos, faixas bege, folha timbrada do escritório em todas as páginas).
+
 Limites: não faz OCR; não gera o laudo (peça do avaliador), nem o balanço/DRE (contador); não acessa o REGULARIZE/gov.br; Capag-E é simulação. Recompilar: `NODE_MODULES=<pasta> python3 app/build.py` (pdfjs-dist 3.11.174 e pdf-lib). Teste do núcleo JS: `node tests/app_core.test.js`.
