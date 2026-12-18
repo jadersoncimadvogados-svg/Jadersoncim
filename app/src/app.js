@@ -29,12 +29,13 @@ async function importar(files){
     try{({texto,paginas:pag}=await extrairTexto(buf));}catch(e){msgs.push(`${f.name}: não consegui ler o texto (${e.message}) — será anexado mesmo assim.`);}
     const id=uid(); await fput(`${c.id}/${id}`,{buf,texto});
     let slot=C.sugerirSlot(f.name,c.tipo); let nota="";
+    if(/Demonstra[çc][ãa]o dos Fluxos de Caixa/i.test(texto)){ const d=C.lerDFC(texto); if(d.ok){c.dfc=d;slot="dfc";nota=`DFC lido: ${d.anos[0]}–${d.anos[d.anos.length-1]}${d.projecao?" (PROJEÇÃO)":""}, caixa operacional acumulado ${C.brl(d.op_total)}.`;} }
     if(/Relat[óo]rio de inscri[çc][õo]es em d[íi]vida\s+ativa/i.test(texto)||/Valor total da dívida\*?:/.test(texto)){ slot="regularize"; const r=C.lerRegularize(texto);
       c.inscricoes=r; if(r.devedor&&!c.nome)c.nome=r.devedor; if(r.doc&&!c.doc)c.doc=r.doc;
       if(r.confere){c.divida_pgfn=String(r.soma);nota=`Relatório lido: ${r.n} inscrições, ${C.brl(r.soma)} (soma confere com o total impresso). Dívida PGFN preenchida.`;}
       else nota=`ATENÇÃO: li ${r.n} inscrições (${C.brl(r.soma)}) mas NÃO bate com o total impresso (${r.total_impresso?C.brl(r.total_impresso):"não achei"}). Confira manualmente e digite a dívida na aba Análise.`;
       if(r.mais_15_anos.length) nota+=` ${r.mais_15_anos.length} inscrição(ões) com mais de 15 anos (art. 25, I).`; }
-    else if(texto.replace(/\s/g,"").length<80) nota="PDF sem texto (imagem/escaneado): o programa não faz OCR — preencha os valores à mão.";
+    else if(!nota&&texto.replace(/\s/g,"").length<80) nota="PDF sem texto (imagem/escaneado): o programa não faz OCR — preencha os valores à mão.";
     c.docs.push({id,nome:f.name,slot,paginas:pag,nota,tem_texto:texto.replace(/\s/g,"").length>=80});
     msgs.push(`${f.name}: ${nota||"ok"}`);
   }
@@ -93,8 +94,9 @@ function listaEd(c,chave,cols,nome){
 function abaAnalise(c){
   const g=C.GRUPOS[c.grupo];
   return `<div class="duas"><div>
-  <div class="card"><h2>1. Dívida</h2><div class="g2">${inp("divida_pgfn","Dívida ativa PGFN (R$)")}${inp("divida_rfb_definitiva","Dívida RFB definitivamente constituída (R$)")}${inp("divida_contencioso_rfb","Contencioso adm. RFB — não conta (R$)")}${inp("disponibilidades","Disponibilidades: caixa+bancos+aplicações (R$)")}</div></div>
+  <div class="card"><h2>1. Dívida</h2><div class="g2">${inp("receita_anualizada","Receita bruta anualizada atual (R$) — p/ comparar com a projeção")}${inp("divida_pgfn","Dívida ativa PGFN (R$)")}${inp("divida_rfb_definitiva","Dívida RFB definitivamente constituída (R$)")}${inp("divida_contencioso_rfb","Contencioso adm. RFB — não conta (R$)")}${inp("disponibilidades","Disponibilidades: caixa+bancos+aplicações (R$)")}</div></div>
   <div class="card"><h2>2. Capag-P que a PGFN calculou</h2>${inp("grupo","Grupo",{type:"select",opts:Object.entries(C.GRUPOS).map(([k,v])=>[k,k+" — "+v.nome])})}
+   <div class="g2">${inp("rating_pgfn","Classificação atual na PGFN",{type:"select",opts:[["","—"],["A","A"],["B","B"],["C","C"],["D","D"]]})}${inp("capag_p_informada","Capag-P total informada na tela da PGFN (R$) — opcional")}</div>
    ${c.grupo==3?chk("possivel_exclusao_simples","Pode haver exclusão do Simples em 2026 (regime misto)"):""}
    <p class="mut">Digite os valores das variáveis exibidos na tela “Capacidade de pagamento” do REGULARIZE. Marque “contestar” nas que estiverem erradas.</p>
    <table><tr><th></th><th>Variável</th><th>Valor (R$)</th><th>Coef.</th><th></th></tr>${g.vars.map(v=>`<tr><td>${v.n}</td><td>${v.d}${v.so0?`<br><small class="mut">só vale se ${v.so0}=0</small>`:""}</td><td><input data-p="vars.${v.n}" value="${esc(c.vars[v.n]??"")}"></td><td>${v.c}×${v.an?5:1}</td><td><label class="ck"><input type="checkbox" data-ctt="${v.n}" ${c.contest.some(x=>x.var===v.n)?"checked":""}> contestar</label></td></tr>`).join("")}</table>

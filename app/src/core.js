@@ -54,6 +54,7 @@ function dividaClass(c){ return num(c.divida_pgfn)+num(c.divida_rfb_definitiva);
 
 function analisar(c){
   const p=capagP(c.grupo,c.vars||{}); const divida=dividaClass(c);
+  const pinf=num(c.capag_p_informada); if(pinf>0&&p.capag_p===0){p.capag_p=pinf;p.avisos=[...p.avisos,"Capag-P usada = valor informado da tela da PGFN (variáveis não preenchidas)."];}
   const irr=c.irr||[]; const e=capagE(c.efetiva||{tipo:c.tipo});
   const rp=classificar(p.capag_p,divida,irr), re=classificar(e.capag_e,divida,irr);
   const al=[]; // {nivel: "risco"|"atencao"|"info", t}
@@ -69,6 +70,14 @@ function analisar(c){
     if(co[k+"_ant"]!==undefined && co[k+"_ant"]!=="" && salto(co[k+"_ant"],co[k+"_atual"])) al.push({n:"atencao",t:`${nm} saltou de ${brl(num(co[k+"_ant"]))} para ${brl(num(co[k+"_atual"]))} no período. A PGFN cruza com ECF/DCTF/NF-e: explique ou corrija ANTES de juntar o balanço (pode ser erro de escrituração).`});
   }
   if(num(co.ajustes_ant)!==0 && co.ajustes_ant!==undefined && co.ajustes_ant!=="" && num(co.ajustes_atual)===0) al.push({n:"atencao",t:`Ajustes de exercícios anteriores zerados no período (de ${brl(num(co.ajustes_ant))}). Verifique lançamentos de reversão — pode inflar o PL.`});
+  const dfc=c.dfc;
+  if(dfc&&dfc.ok){
+    if(dfc.projecao) al.push({n:"atencao",t:`O fluxo de caixa importado é PROJEÇÃO (${dfc.anos[0]}–${dfc.anos[dfc.anos.length-1]}). O pedido exige o DFC método direto dos exercícios encerrados e do corrente (art. 30, I — conferir); projeção sozinha não o substitui e é tese do contribuinte, não prova.`});
+    if(dfc.saldo_inicial_adotado===0 && disp>0) al.push({n:"risco",t:`O DFC adota saldo inicial de caixa R$ 0, mas o balancete informa ${brl(disp)} em disponibilidades. A PGFN cruza DFC × balanço: essa contradição derruba a credibilidade do pedido inteiro. Corrija antes de protocolar.`});
+    if(dfc.op_total<0) al.push({n:"info",t:`DFC projetado: caixa operacional acumulado de ${brl(dfc.op_total)} em ${dfc.anos.length} anos${dfc.juros?` (juros/despesas bancárias de ${brl(Math.abs(dfc.juros[0]))} ao ano)`:""}. Se a projeção for séria, o resultado operacional da Capag-E tende a zero — e a capacidade passa a depender só do PLR (ativos): caixa, estoque e demais bens.`});
+    if(dfc.recebimentos&&num(c.receita_anualizada)>0){const q=dfc.recebimentos[0]/num(c.receita_anualizada);if(q<0.8)al.push({n:"atencao",t:`Recebimentos projetados para ${dfc.anos[0]} (${brl(dfc.recebimentos[0])}) são ${((1-q)*100).toFixed(0)}% menores que a receita anualizada atual (${brl(num(c.receita_anualizada))}). A PGFN vai pedir a premissa dessa queda.`});}
+  }
+  if(c.rating_pgfn&&/^[AB]$/.test(c.rating_pgfn)){ if(divida>0) al.push({n:"info",t:`Classificação atual ${c.rating_pgfn}: para sair dela é preciso PROVAR Capag-E menor que a dívida (${brl(divida)}). Hoje a Capag-E simulada é ${brl(e.capag_e)}${e.capag_e>=divida?" — NÃO prova isso":" — prova SÓ porque nenhum ativo/PLR foi informado; informe caixa, estoque e bens"}. Lembre que o PLR inclui caixa, estoque e bens, não só o fluxo.`}); }
   if(c.grupo===2 && !num((c.vars||{}).V6)) al.push({n:"atencao",t:"PJ sem receita bruta (V6/ECF): a PGFN usa débitos de DCTF (V7). Verifique a entrega da ECF."});
   if(num(c.divida_contencioso_rfb)>0) al.push({n:"info",t:`Contencioso administrativo na RFB (${brl(num(c.divida_contencioso_rfb))}) não entra na classificação (FAQ PGFN); não serve de argumento de revisão. Alternativa: transação de pequeno valor no contencioso (Port. Norm. MF 1.584/2023), só com edital aberto.`});
   if(irr.length){ al.push({n:"info",t:"Há situação do art. 25 (tipo D) independente da Capag; avalie a transação por esse caminho."});
@@ -123,6 +132,17 @@ function lerRegularize(txt, hoje=new Date()){
     simples:S(i=>i.simples),demais:S(i=>!i.simples),ajuizadas:S(i=>i.ajuizada),garantidas:S(i=>i.garantida),mais_15_anos:ins.filter(i=>i.mais_15_anos).map(i=>i.numero),devedor,doc};
 }
 
+// ---------- DFC (método direto) ----------
+function lerDFC(txt){
+  const L=txt.split("\n").map(x=>x.trim()); const vals=l=>(l.match(/\(?[\d\.]+\)?(?=\s|$)|(?<=\s)-(?=\s|$)/g)||[]).map(t=>t==="-"?0:(t.startsWith("(")?-1:1)*parseInt(t.replace(/[().]/g,""),10));
+  const row=(re,k=0)=>{const ls=L.filter(l=>re.test(l));return ls[k]?vals(ls[k].replace(re,"")):null;};
+  const cab=L.find(l=>/^Linha \(R\$\)/.test(l))||""; const anos=(cab.match(/\b20\d\d\b/g)||[]).map(Number);
+  const ini=txt.match(/Saldo inicial de caixa n[ãa]o informado[^\n]*?adotado R\$\s*([\d\.]+)/i);
+  const op=row(/^\(=\) Caixa líquido das atividades operacionais/), fin=row(/^\(=\) Saldo final de caixa/), rec=row(/^Recebimentos de clientes/), jur=row(/^Juros e despesas bancárias pagos/);
+  const n=anos.length; const cut=a=>a?a.slice(0,n):null;
+  return {projecao:/proje[cç][aã]o/i.test(txt)||anos.some(a=>a>=new Date().getFullYear()), anos, operacional:cut(op), saldo_final:cut(fin), recebimentos:cut(rec), juros:cut(jur),
+    op_total:op?op[n]:null, saldo_inicial_adotado:ini?parseInt(ini[1].replace(/\./g,""),10):null, ok:n>0&&!!op&&!!fin};
+}
 // ---------- checklist ----------
 const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const ITENS=[
@@ -149,6 +169,6 @@ const ITENS=[
  {id:"outros",d:"Outros documentos / anexos",base:"—",obrig:false,tipos:"pj,pf",kw:[],ordem:99}];
 function sugerirSlot(nome,tipo){ const n=norm(nome);
   for(const it of ITENS) if(it.tipos.split(",").includes(tipo) && it.kw.some(k=>n.includes(norm(k)))) return it.id; return "outros"; }
-return {brl,num,GRUPOS,IRR,EXIGE_RFB,capagP,classificar,capagE,analisar,prazo,lerRegularize,ITENS,sugerirSlot,dividaClass};
+return {brl,num,GRUPOS,IRR,EXIGE_RFB,capagP,classificar,capagE,analisar,prazo,lerRegularize,lerDFC,ITENS,sugerirSlot,dividaClass};
 })();
 if(typeof module!=="undefined") module.exports=CAPAG;
