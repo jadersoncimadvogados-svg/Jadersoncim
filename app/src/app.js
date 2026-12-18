@@ -29,6 +29,12 @@ async function importar(files){
     try{({texto,paginas:pag}=await extrairTexto(buf));}catch(e){msgs.push(`${f.name}: não consegui ler o texto (${e.message}) — será anexado mesmo assim.`);}
     const id=uid(); await fput(`${c.id}/${id}`,{buf,texto});
     let slot=C.sugerirSlot(f.name,c.tipo); let nota="";
+    const cp=C.lerCapagPGFN(texto);
+    if(cp){ c.pgfn=cp; slot="capag_print";
+      if(cp.grupo){c.grupo=cp.grupo;} if(cp.n_vars){c.vars={};Object.entries(cp.vars).forEach(([k,v])=>c.vars[k]=String(v));}
+      if(cp.capag_p!=null)c.capag_p_informada=String(cp.capag_p); if(cp.rating)c.rating_pgfn=cp.rating;
+      if(cp.divida_pgfn!=null)c.divida_pgfn=String(cp.divida_pgfn); if(cp.divida_rfb!=null)c.divida_rfb_definitiva=String(cp.divida_rfb);
+      nota=`Tela da Capag lida: classificação ${cp.rating||"?"}, Capag ${cp.capag_p!=null?C.brl(cp.capag_p):"?"}, ${cp.n_vars} variáveis preenchidas${cp.confere===true?" (a fórmula recalculada BATE com o valor da PGFN)":cp.confere===false?" — ATENÇÃO: a fórmula recalculada ("+C.brl(cp.calculado)+") NÃO bate com o valor da PGFN":""}. Grupo ${cp.grupo||"não identificado"}. Atualizada em ${cp.atualizado?cp.atualizado.split("-").reverse().join("/"):"?"} — confirme se essa é a data da ciência.`; }
     if(/Demonstra[çc][ãa]o dos Fluxos de Caixa/i.test(texto)){ const d=C.lerDFC(texto); if(d.ok){c.dfc=d;slot="dfc";nota=`DFC lido: ${d.anos[0]}–${d.anos[d.anos.length-1]}${d.projecao?" (PROJEÇÃO)":""}, caixa operacional acumulado ${C.brl(d.op_total)}.`;} }
     if(/Relat[óo]rio de inscri[çc][õo]es em d[íi]vida\s+ativa/i.test(texto)||/Valor total da dívida\*?:/.test(texto)){ slot="regularize"; const r=C.lerRegularize(texto);
       c.inscricoes=r; if(r.devedor&&!c.nome)c.nome=r.devedor; if(r.doc&&!c.doc)c.doc=r.doc;
@@ -39,7 +45,7 @@ async function importar(files){
     c.docs.push({id,nome:f.name,slot,paginas:pag,nota,tem_texto:texto.replace(/\s/g,"").length>=80});
     msgs.push(`${f.name}: ${nota||"ok"}`);
   }
-  if(c.inscricoes||c.dfc?.ok) S.aba="analise"; save(); render(); toast(msgs.join("\n")+"\n→ Análise atualizada. Veja 'Fontes lidas' e os alertas à direita.");
+  if(c.inscricoes||c.dfc?.ok||c.pgfn) S.aba="analise"; save(); render(); toast(msgs.join("\n")+"\n→ Análise atualizada. Veja 'Fontes lidas' e os alertas à direita.");
 }
 function toast(t){const el=$("#toast");el.textContent=t;el.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display="none",9000);}
 
@@ -85,6 +91,7 @@ function quadroDFC(d){const f=a=>a?a.map(v=>`<td class="r">${C.brl(v)}</td>`).jo
   return `<div class="card"><h2>DFC lido</h2><table><tr><th></th>${d.anos.map(a=>`<th class="r">${a}</th>`).join("")}</tr><tr><td>Recebimentos de clientes</td>${f(d.recebimentos)}</tr><tr><td>Caixa operacional</td>${f(d.operacional)}</tr><tr><td>Saldo final de caixa</td>${f(d.saldo_final)}</tr></table></div>`;}
 function fontes(c){
   const L=[]; const r=c.inscricoes, d=c.dfc;
+  const g=c.pgfn; L.push(g?`<li class="${g.confere===false?"bad":"ok"}">${g.confere===false?"✘":"✔"} <b>Capag na PGFN</b>: classificação ${g.rating||"?"} · ${g.capag_p!=null?C.brl(g.capag_p):"?"} · dívida PGFN+RFB ${g.divida_total!=null?C.brl(g.divida_total):"?"} · ${g.n_vars} variáveis${g.confere===true?" · fórmula recalculada confere":g.confere===false?" · fórmula NÃO confere ("+C.brl(g.calculado)+")":""}${g.atualizado?` · atualizada em ${g.atualizado.split("-").reverse().join("/")}`:""}</li>`:`<li class="mut">○ Tela da Capag (sistema de Parcelamentos da PGFN): não importada</li>`);
   L.push(r?`<li class="${r.confere?"ok":"bad"}">${r.confere?"✔":"✘"} <b>Dívida ativa (REGULARIZE)</b>: ${r.n} inscrições, ${C.brl(r.soma)}${r.confere?"":" — soma não confere"}</li>`:`<li class="mut">○ Dívida ativa (REGULARIZE): não importado</li>`);
   L.push(d?.ok?`<li class="${d.projecao?"warn":"ok"}">✔ <b>DFC método direto</b>: ${d.anos[0]}–${d.anos[d.anos.length-1]}${d.projecao?" (<b>PROJEÇÃO</b>)":""} · caixa operacional acumulado ${C.brl(d.op_total)} · saldo inicial adotado ${d.saldo_inicial_adotado==null?"n/d":C.brl(d.saldo_inicial_adotado)}</li>`:(c.docs.some(x=>x.slot==="dfc")?`<li class="bad">✘ <b>DFC</b>: anexado, mas não consegui ler os valores — digite à mão ou me envie o PDF para ajustar o leitor</li>`:`<li class="mut">○ DFC: não importado</li>`));
   for(const [s,n] of [["bp","Balancete/Balanço"],["dre","DRE"]]) L.push(c.docs.some(x=>x.slot===s)?`<li>📎 <b>${n}</b>: anexado — valores entram pelos campos (aba Análise) ou pela busca na aba Documentos</li>`:`<li class="mut">○ ${n}: não importado</li>`);

@@ -70,6 +70,11 @@ function analisar(c){
     if(co[k+"_ant"]!==undefined && co[k+"_ant"]!=="" && salto(co[k+"_ant"],co[k+"_atual"])) al.push({n:"atencao",t:`${nm} saltou de ${brl(num(co[k+"_ant"]))} para ${brl(num(co[k+"_atual"]))} no período. A PGFN cruza com ECF/DCTF/NF-e: explique ou corrija ANTES de juntar o balanço (pode ser erro de escrituração).`});
   }
   if(num(co.ajustes_ant)!==0 && co.ajustes_ant!==undefined && co.ajustes_ant!=="" && num(co.ajustes_atual)===0) al.push({n:"atencao",t:`Ajustes de exercícios anteriores zerados no período (de ${brl(num(co.ajustes_ant))}). Verifique lançamentos de reversão — pode inflar o PL.`});
+  if(divida>0&&p.capag_p>0){ const marg=p.capag_p/divida-1;
+    if(rp.rating==="A/B"&&marg<0.25) al.push({n:"info",t:`Margem estreita: a Capag-P está só ${(marg*100).toFixed(1)}% acima da dívida (folga de ${brl(p.capag_p-divida)}). Reduzir a capacidade em mais que isso muda a classificação para C.`});
+    if(rp.rating==="A/B"){ const quebra=p.detalhe.filter(d=>d.usada&&d.contrib>0&&p.capag_p-d.contrib<divida).sort((x,y)=>y.contrib-x.contrib);
+      quebra.forEach(d=>al.push({n:"atencao",t:`Sensibilidade: sem a variável ${d.var} (${d.desc}, contribuição ${brl(d.contrib)}) a Capag-P seria ${brl(p.capag_p-d.contrib)}, abaixo da dívida — ou seja, só ela sustenta a classificação ${rp.rating}. Confira a origem e a exatidão desse dado.`})); }
+    const g=p.detalhe.find(d=>d.usada&&d.valor>0&&/Garantias integrais/i.test(d.desc)); if(g) al.push({n:"info",t:`V${g.var.slice(1)} (garantias integrais, ${brl(g.valor)}) vem de garantia anotada na PGFN. Verifique se o depósito/garantia ainda existe (não foi levantado nem convertido em renda) e se não está também lançado como ativo na sua Capag-E (dupla contagem).`}); }
   const dfc=c.dfc;
   if(dfc&&dfc.ok){
     if(dfc.projecao) al.push({n:"atencao",t:`O fluxo de caixa importado é PROJEÇÃO (${dfc.anos[0]}–${dfc.anos[dfc.anos.length-1]}). O pedido exige o DFC método direto dos exercícios encerrados e do corrente (art. 30, I — conferir); projeção sozinha não o substitui e é tese do contribuinte, não prova.`});
@@ -91,8 +96,8 @@ function analisar(c){
   let veredito;
   if(al.some(a=>a.n==="risco")) veredito={cod:"NAO",txt:"NÃO PEDIR (ou rever os números antes)"};
   else if(re.rating==="D"||rp.rating==="D") veredito={cod:"D",txt:"Revisão de Capag pouco útil — caminho é o art. 25 (irrecuperável)"};
-  else if(divida>0 && e.capag_e<p.capag_p) veredito={cod:"PEDIR",txt:"PEDIR REVISÃO (Capag-E simulada menor que a Capag-P)"};
-  else veredito={cod:"?",txt:"Dados insuficientes para recomendar"};
+  else if(divida>0 && e.capag_e<p.capag_p && ((c.efetiva&&(num(c.efetiva.resultado_operacional_anual)||num(c.efetiva.renda_liquida_anual)||(c.efetiva.ativos||[]).length)))) veredito={cod:"PEDIR",txt:"PEDIR REVISÃO (Capag-E simulada menor que a Capag-P)"};
+  else veredito={cod:"?",txt:"Dados insuficientes: informe o resultado operacional e os ativos (seção 3) para simular a Capag efetiva"};
   return {p,e,rp,re,divida,alertas:al,veredito};
 }
 
@@ -132,6 +137,23 @@ function lerRegularize(txt, hoje=new Date()){
     simples:S(i=>i.simples),demais:S(i=>!i.simples),ajuizadas:S(i=>i.ajuizada),garantidas:S(i=>i.garantida),mais_15_anos:ins.filter(i=>i.mais_15_anos).map(i=>i.numero),devedor,doc};
 }
 
+// ---------- tela "Capacidade de pagamento" do sistema de Parcelamentos da PGFN ----------
+function lerCapagPGFN(txt){
+  if(!/Capacidade de pagamento em/i.test(txt)||!/Capag-p/i.test(txt)) return null;
+  const t=txt.replace(/\r/g,""); const g=r=>{const x=t.match(r);return x?num(x[1]):null;};
+  const capag=g(/Capacidade de pagamento em\s+(?:em\s+)?\d+\s+meses:\s*R\$\s*([\d\.]+,\d{2})/i);
+  const rating=(t.match(/Classifica[çc][ãa]o para transa[çc][ãa]o\s*:\s*([A-D])\b/i)||[])[1]||null;
+  const dP=g(/d[íi]vida na PGFN:\s*R\$\s*([\d\.]+,\d{2})/i), dR=g(/d[íi]vida na RFB:\s*R\$\s*([\d\.]+,\d{2})/i), dT=g(/total da d[íi]vida na PGFN e RFB:\s*R\$\s*([\d\.]+,\d{2})/i);
+  const at=(t.match(/atualiza[çc][ãa]o da capacidade de pagamento:\s*(\d{2})\/(\d{2})\/(\d{4})/i)||[]); const atual=at[1]?`${at[3]}-${at[2]}-${at[1]}`:null;
+  const tit=(t.match(/aplicado para ([^\n]+)/i)||[])[1]||""; const T=tit.toLowerCase();
+  let grupo=null; if(/pessoas? f[íi]sicas?/.test(T))grupo=1; else if(/inativ|nula|baixad|suspens|inapt/.test(T))grupo=5; else if(/mei|microempreendedor/.test(T))grupo=4; else if(/simples/.test(T)&&!/n[ãa]o optantes/.test(T))grupo=3; else if(/jur[íi]dicas/.test(T))grupo=2;
+  const i0=t.search(/M[ée]trica/); const base=i0>=0?t.slice(i0):t; const vars={}; let pos=0; const ordem=[];
+  for(let k=1;k<=12;k++){ const re=new RegExp("(?:^|\\n)\\s*V"+k+"\\s",""); const m=re.exec(base.slice(pos)); if(!m) break; ordem.push({k,i:pos+m.index}); pos=pos+m.index+m[0].length; }
+  ordem.forEach((o,j)=>{ const seg=base.slice(o.i, j+1<ordem.length?ordem[j+1].i:base.length);
+    const m=seg.match(/R\$\s*([\d\.]+,\d{2})/); vars["V"+o.k]=m?num(m[1]):0; });
+  let conf=null, calc=null; if(grupo&&Object.keys(vars).length){ calc=capagP(grupo,vars).capag_p; conf=capag!==null&&Math.abs(calc-capag)<0.05; }
+  return {capag_p:capag,rating,divida_pgfn:dP,divida_rfb:dR,divida_total:dT,atualizado:atual,grupo,titulo:tit.trim(),vars,calculado:calc,confere:conf,n_vars:Object.keys(vars).length};
+}
 // ---------- DFC (método direto) ----------
 function lerDFC(txt){
   const L=txt.split("\n").map(x=>x.trim()); const vals=l=>(l.match(/\(?[\d\.]+\)?(?=\s|$)|(?<=\s)-(?=\s|$)/g)||[]).map(t=>t==="-"?0:(t.startsWith("(")?-1:1)*parseInt(t.replace(/[().]/g,""),10));
@@ -169,6 +191,6 @@ const ITENS=[
  {id:"outros",d:"Outros documentos / anexos",base:"—",obrig:false,tipos:"pj,pf",kw:[],ordem:99}];
 function sugerirSlot(nome,tipo){ const n=norm(nome);
   for(const it of ITENS) if(it.tipos.split(",").includes(tipo) && it.kw.some(k=>n.includes(norm(k)))) return it.id; return "outros"; }
-return {brl,num,GRUPOS,IRR,EXIGE_RFB,capagP,classificar,capagE,analisar,prazo,lerRegularize,lerDFC,ITENS,sugerirSlot,dividaClass};
+return {brl,num,GRUPOS,IRR,EXIGE_RFB,capagP,classificar,capagE,analisar,prazo,lerRegularize,lerDFC,lerCapagPGFN,ITENS,sugerirSlot,dividaClass};
 })();
 if(typeof module!=="undefined") module.exports=CAPAG;
