@@ -1,6 +1,6 @@
 import argparse, json, sys
 from datetime import date
-from . import checklist, revisao
+from . import checklist, revisao, carteira
 
 def main():
     ap = argparse.ArgumentParser(prog="capag", description="Triagem e montagem de pedido de revisão de CAPAG (PGFN)")
@@ -8,7 +8,14 @@ def main():
     r = sub.add_parser("relatorio", help="Capag-P, Capag-E simulada, alertas e checklist")
     r.add_argument("caso"); r.add_argument("--pasta"); r.add_argument("-o", "--saida")
     c = sub.add_parser("checklist", help="Confere pasta de documentos"); c.add_argument("pasta"); c.add_argument("--tipo", default="pj", choices=["pj", "pf"])
+    k = sub.add_parser("carteira", help="Vários casos de uma vez (arquivo JSON com lista ou pasta de JSONs)")
+    k.add_argument("origem"); k.add_argument("-o", "--saida", default="saida_carteira"); k.add_argument("--docs", help="pasta-base com uma subpasta por id do caso")
     a = ap.parse_args()
+    if a.cmd == "carteira":
+        ls = carteira.processar(carteira.carregar(a.origem), a.saida, a.docs)
+        for l in ls: print(f"{l['contribuinte'][:40]:40} {l['rating_p']:>3} -> {l['rating_e']:<3} dias={l['dias_restantes']!s:>4}  {l['recomendacao']}")
+        print(f"\nPainel: {a.saida}/resumo.md  |  Planilha: {a.saida}/resumo.csv")
+        return
     if a.cmd == "checklist":
         for i in checklist.verificar(a.pasta, a.tipo): print(f"[{i['status']:>20}] {i['descricao']}  ({i['base']})")
         return

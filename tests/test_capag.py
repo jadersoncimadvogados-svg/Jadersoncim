@@ -27,3 +27,16 @@ class T(unittest.TestCase):
                 "efetiva": {"resultado_operacional_anual": 1000}}
         self.assertTrue(any("RISCO" in a for a in revisao.analisar(caso)["alertas"]))
 if __name__ == "__main__": unittest.main()
+
+class TC(unittest.TestCase):
+    def test_pf_efetiva_exclui_impenhoravel(self):
+        e = revisao.capag_efetiva({"renda_liquida_anual": 10, "bens": [
+            {"valor_liquidacao_forcada": 100, "impenhoravel": True}, {"valor_liquidacao_forcada": 7}]})
+        self.assertEqual(e["capag_e"], 5*10 + 7)
+    def test_carteira(self):
+        import json, tempfile
+        from capag import carteira
+        casos = json.load(open("exemplos/carteira.json"))["casos"]
+        with tempfile.TemporaryDirectory() as d:
+            ls = carteira.processar(casos, d)
+            self.assertEqual(len(ls), 4); self.assertTrue((pathlib.Path(d)/"resumo.md").exists())

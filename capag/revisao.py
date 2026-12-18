@@ -9,15 +9,20 @@ from . import formulas, rating
 def _m(x): return f"R$ {x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 def capag_efetiva(e: dict) -> dict:
-    ro = float(e.get("resultado_operacional_anual", 0))
-    # despesas que a PGFN tende a glosar se o contribuinte não justificar
-    glosa = sum(d["valor"] for d in e.get("despesas", []) if not d.get("justificada", False))
-    ro_ajust = ro + glosa
-    plr = sum(a["valor_liquidacao_forcada"] for a in e.get("ativos", []) if not a.get("essencial_atividade", False))
-    plr_ess = sum(a["valor_liquidacao_forcada"] for a in e.get("ativos", []) if a.get("essencial_atividade", False))
+    """PJ: resultado operacional anual (+ despesas não justificadas) x5 + PLR.
+    PF: 'renda_liquida_anual' (GRE) x5 + bens (DPA); bens impenhoráveis/essenciais ficam fora (prova exigida)."""
+    pf = "renda_liquida_anual" in e
+    base = float(e.get("renda_liquida_anual" if pf else "resultado_operacional_anual", 0))
+    glosa = 0.0 if pf else sum(d["valor"] for d in e.get("despesas", []) if not d.get("justificada", False))
+    ro_ajust = base + glosa
+    key = "bens" if pf else "ativos"
+    plr = sum(a["valor_liquidacao_forcada"] for a in e.get(key, [])
+              if not (a.get("essencial_atividade") or a.get("impenhoravel")))
+    plr_ess = sum(a["valor_liquidacao_forcada"] for a in e.get(key, [])
+                  if (a.get("essencial_atividade") or a.get("impenhoravel")))
     total = max(0.0, 5 * ro_ajust) + plr
-    return dict(resultado_operacional=ro, despesas_nao_justificadas=glosa, ro_ajustado=ro_ajust,
-                plr_ajustado=plr, ativos_essenciais_excluidos=plr_ess, capag_e=total)
+    return dict(modo="PF" if pf else "PJ", resultado_operacional=base, despesas_nao_justificadas=glosa,
+                ro_ajustado=ro_ajust, plr_ajustado=plr, ativos_essenciais_excluidos=plr_ess, capag_e=total)
 
 def analisar(caso: dict) -> dict:
     p = formulas.calcular(caso["grupo"], caso["variaveis_capag_p"])
@@ -44,7 +49,7 @@ def relatorio_md(caso: dict, a: dict, checklist: list | None, prazo: dict | None
     L += ["", f"**Capag-P = {_m(a['capag_p']['capag_p'])}** → classificação **{a['rating_p']['rating']}** ({a['rating_p'].get('razao',0):.2f}x a dívida)", "",
           "## 2. Capag-E simulada (triagem, não é cálculo oficial)", ""]
     e = a["capag_e"]
-    L += [f"- Resultado operacional anual: {_m(e['resultado_operacional'])}",
+    L += [f"- Base anual (resultado operacional PJ / renda líquida PF): {_m(e['resultado_operacional'])}",
           f"- (+) Despesas sem justificativa: {_m(e['despesas_nao_justificadas'])}",
           f"- = Resultado operacional ajustado: {_m(e['ro_ajustado'])}  (× 5 anos)",
           f"- (+) PLR ajustado (ativos não essenciais, liquidação forçada): {_m(e['plr_ajustado'])}",
