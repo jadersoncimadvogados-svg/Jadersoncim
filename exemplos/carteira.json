@@ -36,7 +36,8 @@
    },
    "divida_pgfn": 3000000,
    "divida_rfb_definitiva": 1000000,
-   "divida_contencioso_rfb": 500000
+   "divida_contencioso_rfb": 500000,
+   "grupo_economico": "Grupo Fictício"
   },
   {
    "id": "pj-simples",
@@ -65,7 +66,8 @@
    },
    "situacoes_irrecuperavel": [
     "recuperacao_judicial_extrajudicial"
-   ]
+   ],
+   "grupo_economico": "Grupo Fictício"
   },
   {
    "id": "mei",

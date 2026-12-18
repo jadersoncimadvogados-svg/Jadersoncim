@@ -1,4 +1,4 @@
-"""Checklist documental do pedido de revisão (art. 30 e 33 da Portaria PGFN 6.757/2022 + exigências do formulário REGULARIZE).
+"""Checklist documental do pedido de revisão (art. 30 da Portaria PGFN 6.757/2022 — rol "se for o caso" — + exigências do formulário REGULARIZE; art. 33 trata de manter dados atualizados na Receita).
 Fonte: páginas de serviço da PGFN (gov.br), conferidas em 18/12/2026. Casamento por nome de arquivo (palavras-chave)."""
 import unicodedata
 from datetime import date, timedelta
@@ -29,8 +29,8 @@ ITENS = [
 ]
 
 def prazo(ciencia: date, hoje: date | None = None) -> dict:
-    """Prazo de 30 dias contados da ciência (serviço PGFN). A forma de contagem (corridos x úteis) NÃO foi verificada
-    no texto da Portaria — a data abaixo assume dias corridos; confirmar."""
+    """Art. 29: 30 dias contados da ciência da capacidade de pagamento. A Portaria NÃO define a forma de contagem (corridos x úteis); a data abaixo
+    assume contagem contínua excluindo o dia da ciência. Confirmar antes de depender dela."""
     fim = ciencia + timedelta(days=30)
     hoje = hoje or date.today()
     return dict(ciencia=ciencia.isoformat(), limite_assumindo_dias_corridos=fim.isoformat(), dias_restantes=(fim - hoje).days)

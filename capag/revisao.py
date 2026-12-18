@@ -35,16 +35,22 @@ def analisar(caso: dict) -> dict:
         alertas.append("RISCO: a Capag-E simulada é MAIOR ou igual à Capag-P. Pedir revisão pode piorar a situação — avalie antes de protocolar.")
     if e["despesas_nao_justificadas"] > 0:
         alertas.append(f"Há {_m(e['despesas_nao_justificadas'])} em despesas sem justificativa documental; tendem a ser somadas à base pela PGFN.")
-    if p["detalhe"] and caso["grupo"] in (2,) and not caso["variaveis_capag_p"].get("V6"):
+    if caso["grupo"] == 2 and not caso["variaveis_capag_p"].get("V6"):
         alertas.append("PJ sem receita bruta (V6/ECF): a PGFN usa débitos de DCTF (V7). Verifique entrega da ECF.")
     cont = float(caso.get("divida_contencioso_rfb", 0))
     if cont > 0:
         alertas.append(f"Contencioso administrativo na RFB ({_m(cont)}) NÃO entra na classificação (FAQ PGFN); não use como argumento de revisão — para isso o serviço é outro (revisão de débito). Alternativa: transação de pequeno valor no contencioso (Port. Norm. MF 1.584/2023, arts. 30-32: PF/ME/EPP, até 60 salários mínimos por processo, desconto até 50%, até 60 meses — só quando houver edital aberto).")
     if irr:
-        alertas.append("Há situação que pode tornar o crédito irrecuperável independentemente da Capag; avaliar transação por esse caminho.")
-        alertas.append("Port. PGFN 1.457/2024, art. 25 §1º: a situação precisa constar nas bases do CNPJ/CPF (Receita) até a data da proposta — cabe ao devedor providenciar o registro. §2º: baixa por liquidação voluntária, sozinha, não presume irrecuperabilidade.")
+        alertas.append("Há situação do art. 25 (tipo D, irrecuperável) independentemente da Capag; avaliar transação por esse caminho.")
+        if set(irr) & rating.EXIGEM_REGISTRO_RFB:
+            alertas.append("Art. 25 §1º: a situação precisa constar nas bases do CNPJ/CPF (Receita) até a data da proposta — cabe ao devedor providenciar o registro. §2º: baixa por liquidação voluntária, sozinha, não presume irrecuperabilidade.")
+        if "inscrito_mais_15_anos_sem_garantia" in irr or "suspenso_judicial_mais_10_anos" in irr or "execucao_arquivada_art40_mais_3_anos" in irr:
+            alertas.append("Critérios de idade/arquivamento valem POR INSCRIÇÃO: só as inscrições que os preenchem são tipo D; as demais seguem a Capag.")
     if "falencia" in irr:
         alertas.append("FALIDO: na transação individual a Capag efetiva é o valor que seria destinado ao crédito fazendário pela ordem da legislação falimentar (art. 49, Port. 1.457/2024) — a simulação de Capag-E deste programa NÃO se aplica; exigir relatório do administrador judicial (art. 49, p.ú.).")
+    if caso.get("grupo_economico"):
+        alertas.append("Grupo econômico: Capag do grupo pode ser a soma das individuais (art. 21 §2º); se o grupo for reconhecido em decisão administrativa definitiva ou judicial transitada, o Procurador DEVE usar a capacidade do grupo (art. 54 §3º). Revisar uma empresa isoladamente pode não bastar.")
+    alertas.append("Se o pedido for julgado procedente, o contribuinte deve retificar suas declarações fiscais, quando for o caso (art. 34, I).")
     alertas += p["avisos"]
     return dict(capag_p=p, capag_e=e, rating_p=rp, rating_e=re_, alertas=alertas, divida=divida)
 
@@ -65,9 +71,11 @@ def relatorio_md(caso: dict, a: dict, checklist: list | None, prazo: dict | None
           f"- Ativos essenciais retirados (exige prova de impacto na atividade): {_m(e['ativos_essenciais_excluidos'])}",
           f"- **Capag-E simulada = {_m(e['capag_e'])}** → **{a['rating_e']['rating']}** ({a['rating_e'].get('razao',0):.2f}x)", "",
           "## 3. Alertas", ""] + [f"- {x}" for x in a["alertas"]]
-    if prazo: L += ["", "## 4. Prazo", "", f"- Ciência: {prazo['ciencia']} | limite (dias corridos, **conferir**): {prazo['limite_assumindo_dias_corridos']} | restam {prazo['dias_restantes']} dias"]
+    if prazo: L += ["", "## 4. Prazos (Port. 6.757/2022)", "", f"- Pedido de revisão: 30 dias da ciência da Capag (art. 29). Ciência: {prazo['ciencia']} | limite (contagem contínua, excluído o dia da ciência — **a Portaria não define a contagem; conferir**): {prazo['limite_assumindo_dias_corridos']} | restam {prazo['dias_restantes']} dias",
+        "- Documentos faltantes: 10 dias para sanar, sob pena de não conhecimento (art. 31 §1º) | Informações adicionais: 15 dias, prorrogáveis (art. 31 §2º)",
+        "- Recurso da decisão: 10 dias, exclusivamente pelo REGULARIZE (art. 34-A) | Novo pedido: só com fato superveniente ou mudança substancial da Capag presumida (art. 34-B)"]
     if checklist:
         L += ["", "## 5. Checklist documental", "", "| Status | Documento | Base | Arquivos |", "|---|---|---|---|"]
         for c in checklist: L.append(f"| {c['status']} | {c['descricao']} | {c['base']} | {', '.join(c['arquivos']) or '—'} |")
-    L += ["", "---", "_Triagem automatizada. Fórmulas Capag-P: página oficial PGFN (05/12/2025). Critério C x D e texto consolidado da Portaria 6.757/2022 não verificados — conferir antes de protocolar._"]
+    L += ["", "---", "_Triagem automatizada. Fórmulas Capag-P: página oficial PGFN (05/12/2025). Texto da Portaria 6.757/2022 conferido (visão vigente, alt. até Port. 2.093/2026). A fronteira A x B não consta da norma. Capag-E é simulação._"]
     return "\n".join(L)

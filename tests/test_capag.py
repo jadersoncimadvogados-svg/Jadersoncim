@@ -14,10 +14,10 @@ class T(unittest.TestCase):
     def test_pf(self):
         self.assertAlmostEqual(formulas.calcular(1, {"V1": 100, "V3": 10})["capag_p"], 5*(30+10))
     def test_rating(self):
-        self.assertEqual(rating.classificar(200, 100)["rating"], "A")
-        self.assertEqual(rating.classificar(150, 100)["rating"], "B")
+        self.assertEqual(rating.classificar(200, 100)["rating"], "A/B")
+        self.assertEqual(rating.classificar(100, 100)["rating"], "A/B")
         self.assertEqual(rating.classificar(50, 100)["rating"], "C")
-        self.assertEqual(rating.classificar(500, 100, ["falencia"])["rating"], "D*")
+        self.assertEqual(rating.classificar(500, 100, ["falencia"])["rating"], "D")
         self.assertEqual(rating.divida_para_classificacao({"divida_pgfn": 10, "divida_rfb_definitiva": 5, "divida_contencioso_rfb": 99}), 15)
     def test_checklist(self):
         with tempfile.TemporaryDirectory() as d:

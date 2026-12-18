@@ -11,4 +11,4 @@ python3 -m unittest discover -s tests
 ```
 
 O que faz: calcula a Capag-P (5 grupos), mostra a contribuição de cada variável, simula a Capag-E, alerta quando a revisão pode **piorar** o rating, confere a pasta de documentos e o prazo de 30 dias.
-O que NÃO faz: não acessa REGULARIZE/Receita, não lê PDFs (casa por nome de arquivo), não separa C de D. Ver [FONTES_LEGAIS.md](FONTES_LEGAIS.md).
+O que NÃO faz: não acessa REGULARIZE/Receita, não lê PDFs (casa por nome de arquivo), não divide A de B (a Portaria não define essa fronteira). Ver [FONTES_LEGAIS.md](FONTES_LEGAIS.md) (o que foi lido no texto da Portaria e o que continua em aberto).
