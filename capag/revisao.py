@@ -39,7 +39,7 @@ def analisar(caso: dict) -> dict:
         alertas.append("PJ sem receita bruta (V6/ECF): a PGFN usa débitos de DCTF (V7). Verifique entrega da ECF.")
     cont = float(caso.get("divida_contencioso_rfb", 0))
     if cont > 0:
-        alertas.append(f"Contencioso administrativo na RFB ({_m(cont)}) NÃO entra na classificação (FAQ PGFN); não use como argumento de revisão — para isso o serviço é outro (revisão de débito).")
+        alertas.append(f"Contencioso administrativo na RFB ({_m(cont)}) NÃO entra na classificação (FAQ PGFN); não use como argumento de revisão — para isso o serviço é outro (revisão de débito). Alternativa: transação de pequeno valor no contencioso (Port. Norm. MF 1.584/2023, arts. 30-32: PF/ME/EPP, até 60 salários mínimos por processo, desconto até 50%, até 60 meses — só quando houver edital aberto).")
     if irr:
         alertas.append("Há situação que pode tornar o crédito irrecuperável independentemente da Capag; avaliar transação por esse caminho.")
     alertas += p["avisos"]
