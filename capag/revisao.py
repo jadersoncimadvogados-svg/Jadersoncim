@@ -1,0 +1,59 @@
+"""Simulação da Capag-E (efetiva) e relatório de revisão.
+
+ATENÇÃO: o modelo de Capag-E abaixo é uma SIMULAÇÃO de triagem baseada na descrição pública da PGFN
+('resultado operacional ajustado + PLR ajustado', 5 anos). A metodologia interna da PGFN não é pública em fórmula fechada;
+o resultado serve para decidir se vale pedir revisão, nunca como valor a protocolar sem conferência pelo contador/advogado.
+"""
+from . import formulas, rating
+
+def _m(x): return f"R$ {x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+def capag_efetiva(e: dict) -> dict:
+    ro = float(e.get("resultado_operacional_anual", 0))
+    # despesas que a PGFN tende a glosar se o contribuinte não justificar
+    glosa = sum(d["valor"] for d in e.get("despesas", []) if not d.get("justificada", False))
+    ro_ajust = ro + glosa
+    plr = sum(a["valor_liquidacao_forcada"] for a in e.get("ativos", []) if not a.get("essencial_atividade", False))
+    plr_ess = sum(a["valor_liquidacao_forcada"] for a in e.get("ativos", []) if a.get("essencial_atividade", False))
+    total = max(0.0, 5 * ro_ajust) + plr
+    return dict(resultado_operacional=ro, despesas_nao_justificadas=glosa, ro_ajustado=ro_ajust,
+                plr_ajustado=plr, ativos_essenciais_excluidos=plr_ess, capag_e=total)
+
+def analisar(caso: dict) -> dict:
+    p = formulas.calcular(caso["grupo"], caso["variaveis_capag_p"])
+    divida = float(caso["divida_consolidada"])
+    e = capag_efetiva(caso["efetiva"])
+    rp, re_ = rating.classificar(p["capag_p"], divida), rating.classificar(e["capag_e"], divida)
+    alertas = []
+    if e["capag_e"] >= p["capag_p"]:
+        alertas.append("RISCO: a Capag-E simulada é MAIOR ou igual à Capag-P. Pedir revisão pode piorar a situação — avalie antes de protocolar.")
+    if e["despesas_nao_justificadas"] > 0:
+        alertas.append(f"Há {_m(e['despesas_nao_justificadas'])} em despesas sem justificativa documental; tendem a ser somadas à base pela PGFN.")
+    if p["detalhe"] and caso["grupo"] in (2,) and not caso["variaveis_capag_p"].get("V6"):
+        alertas.append("PJ sem receita bruta (V6/ECF): a PGFN usa débitos de DCTF (V7). Verifique entrega da ECF.")
+    alertas += p["avisos"]
+    return dict(capag_p=p, capag_e=e, rating_p=rp, rating_e=re_, alertas=alertas, divida=divida)
+
+def relatorio_md(caso: dict, a: dict, checklist: list | None, prazo: dict | None) -> str:
+    L = [f"# Análise de revisão de CAPAG — {caso.get('contribuinte','(contribuinte)')}", "",
+         f"Grupo PGFN: **{a['capag_p']['nome']}** | Dívida consolidada: **{_m(a['divida'])}**", "",
+         "## 1. Capag-P (presumida pela PGFN) — onde contestar", "",
+         "| Var | Descrição | Valor | Coef. | Mult. | Usada | Contribuição |", "|---|---|---:|---:|---:|:-:|---:|"]
+    for d in a["capag_p"]["detalhe"]:
+        L.append(f"| {d['var']} | {d['desc']} | {_m(d['valor'])} | {d['coef']} | {d['multiplicador']}x | {'sim' if d['usada'] else 'não'} | {_m(d['contribuicao'])} |")
+    L += ["", f"**Capag-P = {_m(a['capag_p']['capag_p'])}** → classificação **{a['rating_p']['rating']}** ({a['rating_p'].get('razao',0):.2f}x a dívida)", "",
+          "## 2. Capag-E simulada (triagem, não é cálculo oficial)", ""]
+    e = a["capag_e"]
+    L += [f"- Resultado operacional anual: {_m(e['resultado_operacional'])}",
+          f"- (+) Despesas sem justificativa: {_m(e['despesas_nao_justificadas'])}",
+          f"- = Resultado operacional ajustado: {_m(e['ro_ajustado'])}  (× 5 anos)",
+          f"- (+) PLR ajustado (ativos não essenciais, liquidação forçada): {_m(e['plr_ajustado'])}",
+          f"- Ativos essenciais retirados (exige prova de impacto na atividade): {_m(e['ativos_essenciais_excluidos'])}",
+          f"- **Capag-E simulada = {_m(e['capag_e'])}** → **{a['rating_e']['rating']}** ({a['rating_e'].get('razao',0):.2f}x)", "",
+          "## 3. Alertas", ""] + [f"- {x}" for x in a["alertas"]]
+    if prazo: L += ["", "## 4. Prazo", "", f"- Ciência: {prazo['ciencia']} | limite (dias corridos, **conferir**): {prazo['limite_assumindo_dias_corridos']} | restam {prazo['dias_restantes']} dias"]
+    if checklist:
+        L += ["", "## 5. Checklist documental", "", "| Status | Documento | Base | Arquivos |", "|---|---|---|---|"]
+        for c in checklist: L.append(f"| {c['status']} | {c['descricao']} | {c['base']} | {', '.join(c['arquivos']) or '—'} |")
+    L += ["", "---", "_Triagem automatizada. Fórmulas Capag-P: página oficial PGFN (05/12/2025). Critério C x D e texto consolidado da Portaria 6.757/2022 não verificados — conferir antes de protocolar._"]
+    return "\n".join(L)
