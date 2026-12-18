@@ -391,7 +391,7 @@ async function importar(files){
     c.docs.push({id,nome:f.name,slot,paginas:pag,nota,tem_texto:texto.replace(/\s/g,"").length>=80});
     msgs.push(`${f.name}: ${nota||"ok"}`);
   }
-  save(); render(); toast(msgs.join("\n"));
+  if(c.inscricoes||c.dfc?.ok) S.aba="analise"; save(); render(); toast(msgs.join("\n")+"\n→ Análise atualizada. Veja 'Fontes lidas' e os alertas à direita.");
 }
 function toast(t){const el=$("#toast");el.textContent=t;el.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display="none",9000);}
 
@@ -429,10 +429,18 @@ function abaDocs(c){
   return `<div class="card"><h2>Importar PDFs</h2><div id="drop">Arraste os PDFs aqui ou <label class="btn">escolher arquivos<input type="file" id="impdf" multiple accept="application/pdf" hidden></label>
   <p class="mut">Balancete, DRE, relatório do REGULARIZE, extratos, laudo, declarações assinadas… Cada arquivo é encaixado num item do checklist (pelo nome e conteúdo); você pode corrigir ao lado. O relatório de dívida ativa do REGULARIZE é lido automaticamente.</p></div></div>
   <div class="card"><h2>Arquivos</h2>${c.docs.length?`<table><tr><th>Arquivo</th><th>Item do checklist</th><th></th></tr>${linhas}</table>`:`<p class="mut">Nada importado ainda.</p>`}</div>
-  ${c.inscricoes?quadroInscricoes(c.inscricoes):""}
+  ${fontes(c)}${c.dfc?.ok?quadroDFC(c.dfc):""}${c.inscricoes?quadroInscricoes(c.inscricoes):""}
   <div class="card"><h2>Localizar valores nos PDFs</h2><p class="mut">Procure um termo (ex.: “receita bruta”, “resultado operacional”, “caixa”) e clique no valor para copiá-lo; depois cole no campo da aba Análise.</p>
   <div class="g3"><label>Arquivo<select id="locf">${c.docs.filter(d=>d.tem_texto).map(d=>`<option value="${d.id}">${esc(d.nome)}</option>`).join("")}</select></label><label>Termo<input id="loct"></label><label>&nbsp;<button data-act="localizar">Buscar</button></label></div><div id="locr"></div></div>`;}
 
+function quadroDFC(d){const f=a=>a?a.map(v=>`<td class="r">${C.brl(v)}</td>`).join(""):"";
+  return `<div class="card"><h2>DFC lido</h2><table><tr><th></th>${d.anos.map(a=>`<th class="r">${a}</th>`).join("")}</tr><tr><td>Recebimentos de clientes</td>${f(d.recebimentos)}</tr><tr><td>Caixa operacional</td>${f(d.operacional)}</tr><tr><td>Saldo final de caixa</td>${f(d.saldo_final)}</tr></table></div>`;}
+function fontes(c){
+  const L=[]; const r=c.inscricoes, d=c.dfc;
+  L.push(r?`<li class="${r.confere?"ok":"bad"}">${r.confere?"✔":"✘"} <b>Dívida ativa (REGULARIZE)</b>: ${r.n} inscrições, ${C.brl(r.soma)}${r.confere?"":" — soma não confere"}</li>`:`<li class="mut">○ Dívida ativa (REGULARIZE): não importado</li>`);
+  L.push(d?.ok?`<li class="${d.projecao?"warn":"ok"}">✔ <b>DFC método direto</b>: ${d.anos[0]}–${d.anos[d.anos.length-1]}${d.projecao?" (<b>PROJEÇÃO</b>)":""} · caixa operacional acumulado ${C.brl(d.op_total)} · saldo inicial adotado ${d.saldo_inicial_adotado==null?"n/d":C.brl(d.saldo_inicial_adotado)}</li>`:(c.docs.some(x=>x.slot==="dfc")?`<li class="bad">✘ <b>DFC</b>: anexado, mas não consegui ler os valores — digite à mão ou me envie o PDF para ajustar o leitor</li>`:`<li class="mut">○ DFC: não importado</li>`));
+  for(const [s,n] of [["bp","Balancete/Balanço"],["dre","DRE"]]) L.push(c.docs.some(x=>x.slot===s)?`<li>📎 <b>${n}</b>: anexado — valores entram pelos campos (aba Análise) ou pela busca na aba Documentos</li>`:`<li class="mut">○ ${n}: não importado</li>`);
+  return `<div class="card"><h2>Fontes lidas</h2><ul class="al">${L.join("")}</ul></div>`;}
 function quadroInscricoes(r){
   return `<div class="card"><h2>Relatório de dívida ativa (REGULARIZE)</h2>
   <p class="${r.confere?"ok":"bad"}"><b>${r.n} inscrições — ${C.brl(r.soma)}</b> ${r.confere?"✔ confere com o total impresso":"✘ NÃO confere com o total impresso ("+(r.total_impresso?C.brl(r.total_impresso):"?")+") — não use sem revisar"}${r.componentes_conferem?"":" · ✘ principal+multa+juros+encargo não fecha em alguma inscrição"}</p>
@@ -454,7 +462,7 @@ function abaAnalise(c){
    <table><tr><th></th><th>Variável</th><th>Valor (R$)</th><th>Coef.</th><th></th></tr>${g.vars.map(v=>`<tr><td>${v.n}</td><td>${v.d}${v.so0?`<br><small class="mut">só vale se ${v.so0}=0</small>`:""}</td><td><input data-p="vars.${v.n}" value="${esc(c.vars[v.n]??"")}"></td><td>${v.c}×${v.an?5:1}</td><td><label class="ck"><input type="checkbox" data-ctt="${v.n}" ${c.contest.some(x=>x.var===v.n)?"checked":""}> contestar</label></td></tr>`).join("")}</table>
    ${c.contest.map((x,i)=>`<label>Motivo da contestação de ${x.var}<input data-p="contest.${i}.motivo" value="${esc(x.motivo||"")}" placeholder="erro/equívoco + prova documental"></label>`).join("")}</div>
   <div class="card"><h2>3. Capacidade efetiva (o que os documentos provam)</h2>
-   <div class="g2">${c.tipo==="pj"?inp("efetiva.resultado_operacional_anual","Resultado operacional anual (R$) — DRE"):inp("efetiva.renda_liquida_anual","Renda líquida anual (R$)")}</div>
+   ${c.dfc?.ok?`<p class="mut">DFC lido: caixa operacional médio ${C.brl(c.dfc.op_total/c.dfc.anos.length)}/ano. <button data-act="usardfc">Usar como base</button> (é fluxo de caixa, não resultado contábil${c.dfc.projecao?"; e é projeção":""}).</p>`:""}<div class="g2">${c.tipo==="pj"?inp("efetiva.resultado_operacional_anual","Resultado operacional anual (R$) — DRE"):inp("efetiva.renda_liquida_anual","Renda líquida anual (R$)")}</div>
    ${c.tipo==="pj"?`<h3>Despesas relevantes</h3>${listaEd(c,"despesas",[["desc","Descrição"],["valor","Valor"],["justificada","Justificada c/ documento?","chk"]],"despesa")}`:""}
    <h3>Ativos / bens (valor de liquidação forçada)</h3>${listaEd(c,"ativos",[["nome","Ativo"],["valor","Valor liq. forçada"],["essencial","Essencial à atividade?","chk"]],"ativo")}
    <p class="mut">A Capag-E aqui é <b>simulação de triagem</b>, não fórmula oficial da PGFN.</p></div>
@@ -466,7 +474,7 @@ function abaAnalise(c){
 
 function resultado(){
   const c=cur(); if(!c||S.aba!=="analise")return; const a=c._a=C.analisar({...c,tipo:c.tipo,efetiva:{...c.efetiva,tipo:c.tipo}}); const pz=C.prazo(c.ciencia);
-  $("#res").innerHTML=`<div class="card"><div class="veredito v${a.veredito.cod}">${esc(a.veredito.txt)}</div>
+  $("#res").innerHTML=fontes(c)+`<div class="card"><div class="veredito v${a.veredito.cod}">${esc(a.veredito.txt)}</div>
    <table><tr><td>Dívida p/ classificação</td><td class="r"><b>${C.brl(a.divida)}</b></td></tr><tr><td>Capag-P (PGFN)</td><td class="r"><b>${C.brl(a.p.capag_p)}</b> · ${a.rp.rating} (${a.rp.razao.toFixed(2)}x)</td></tr><tr><td>Capag-E (simulada)</td><td class="r"><b>${C.brl(a.e.capag_e)}</b> · ${a.re.rating} (${a.re.razao.toFixed(2)}x)</td></tr></table>
    ${pz?`<p class="${pz.restam<0?"bad":pz.restam<=7?"warn":""}">Prazo (30 dias corridos, a conferir): até <b>${pz.limite.split("-").reverse().join("/")}</b> — ${pz.restam<0?"VENCIDO":`restam ${pz.restam} dias`}</p>`:`<p class="warn">Informe a data da ciência.</p>`}
    <ul class="al">${a.alertas.map(x=>`<li class="n-${x.n}">${esc(x.t)}</li>`).join("")}</ul>
@@ -511,6 +519,7 @@ document.addEventListener("click",async e=>{
   else if(act==="gerar")abrir(DOCS.GERADOS[a1].fn(c,c._a=C.analisar({...c,efetiva:{...c.efetiva,tipo:c.tipo}})));
   else if(act==="gerartodos"){const a=c._a=C.analisar({...c,efetiva:{...c.efetiva,tipo:c.tipo}});const hs=Object.entries(DOCS.GERADOS).filter(([k])=>k!=="assinaturas"&&(c.tipo==="pj"||!["d_socios_desp","d_socios_caixa"].includes(k))).map(([,d])=>d.fn(c,a));
     abrir(hs[0]+hs.slice(1).map(h=>`<div style="page-break-before:always"></div>`+h.replace(/^[\s\S]*?<\/style>/,"")).join(""));}
+  else if(act==="usardfc"){c.efetiva.resultado_operacional_anual=String(Math.round(c.dfc.op_total/c.dfc.anos.length));render();}
   else if(act==="relint")abrir(DOCS.relatorioInterno(c,c._a));
   else if(act==="zip")await gerarZip(c);
   else if(act==="pdfunico")await gerarPdfUnico(c);
