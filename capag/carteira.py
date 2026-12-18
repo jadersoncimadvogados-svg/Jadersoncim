@@ -26,7 +26,8 @@ def processar(casos: list, saida: str, base_docs: str | None = None) -> list:
         faltas = sum(1 for x in ck if x["status"] == "FALTA") if ck is not None else None
         risco = any("RISCO" in x for x in a["alertas"])
         melhora = a["capag_e"]["capag_e"] < a["capag_p"]["capag_p"]
-        if risco: rec = "NÃO PEDIR sem análise (Capag-E ≥ Capag-P)"
+        if a["rating_p"]["rating"] == "D*": rec = "REVISÃO DE CAPAG PROVAVELMENTE INÚTIL — já enquadrável como irrecuperável; ver transação por esse caminho"
+        elif risco: rec = "NÃO PEDIR sem análise (Capag-E ≥ Capag-P)"
         elif pz and pz["dias_restantes"] < 0: rec = "PRAZO VENCIDO — ver novo pedido/fato superveniente"
         elif faltas: rec = f"PEDIR após completar {faltas} doc(s) obrigatório(s)"
         else: rec = "PEDIR (conferir pontos pendentes)"

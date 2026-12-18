@@ -16,7 +16,9 @@ class T(unittest.TestCase):
     def test_rating(self):
         self.assertEqual(rating.classificar(200, 100)["rating"], "A")
         self.assertEqual(rating.classificar(150, 100)["rating"], "B")
-        self.assertEqual(rating.classificar(50, 100)["rating"], "C/D")
+        self.assertEqual(rating.classificar(50, 100)["rating"], "C")
+        self.assertEqual(rating.classificar(500, 100, ["falencia"])["rating"], "D*")
+        self.assertEqual(rating.divida_para_classificacao({"divida_pgfn": 10, "divida_rfb_definitiva": 5, "divida_contencioso_rfb": 99}), 15)
     def test_checklist(self):
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d)/"Laudo_tecnico.pdf").write_text("x")

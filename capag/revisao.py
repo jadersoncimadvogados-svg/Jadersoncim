@@ -26,9 +26,10 @@ def capag_efetiva(e: dict) -> dict:
 
 def analisar(caso: dict) -> dict:
     p = formulas.calcular(caso["grupo"], caso["variaveis_capag_p"])
-    divida = float(caso["divida_consolidada"])
+    divida = rating.divida_para_classificacao(caso)
+    irr = caso.get("situacoes_irrecuperavel", [])
     e = capag_efetiva(caso["efetiva"])
-    rp, re_ = rating.classificar(p["capag_p"], divida), rating.classificar(e["capag_e"], divida)
+    rp, re_ = rating.classificar(p["capag_p"], divida, irr), rating.classificar(e["capag_e"], divida, irr)
     alertas = []
     if e["capag_e"] >= p["capag_p"]:
         alertas.append("RISCO: a Capag-E simulada é MAIOR ou igual à Capag-P. Pedir revisão pode piorar a situação — avalie antes de protocolar.")
@@ -36,12 +37,17 @@ def analisar(caso: dict) -> dict:
         alertas.append(f"Há {_m(e['despesas_nao_justificadas'])} em despesas sem justificativa documental; tendem a ser somadas à base pela PGFN.")
     if p["detalhe"] and caso["grupo"] in (2,) and not caso["variaveis_capag_p"].get("V6"):
         alertas.append("PJ sem receita bruta (V6/ECF): a PGFN usa débitos de DCTF (V7). Verifique entrega da ECF.")
+    cont = float(caso.get("divida_contencioso_rfb", 0))
+    if cont > 0:
+        alertas.append(f"Contencioso administrativo na RFB ({_m(cont)}) NÃO entra na classificação (FAQ PGFN); não use como argumento de revisão — para isso o serviço é outro (revisão de débito).")
+    if irr:
+        alertas.append("Há situação que pode tornar o crédito irrecuperável independentemente da Capag; avaliar transação por esse caminho.")
     alertas += p["avisos"]
     return dict(capag_p=p, capag_e=e, rating_p=rp, rating_e=re_, alertas=alertas, divida=divida)
 
 def relatorio_md(caso: dict, a: dict, checklist: list | None, prazo: dict | None) -> str:
     L = [f"# Análise de revisão de CAPAG — {caso.get('contribuinte','(contribuinte)')}", "",
-         f"Grupo PGFN: **{a['capag_p']['nome']}** | Dívida consolidada: **{_m(a['divida'])}**", "",
+         f"Grupo PGFN: **{a['capag_p']['nome']}** | Dívida p/ classificação (PGFN + RFB definitiva): **{_m(a['divida'])}**", "",
          "## 1. Capag-P (presumida pela PGFN) — onde contestar", "",
          "| Var | Descrição | Valor | Coef. | Mult. | Usada | Contribuição |", "|---|---|---:|---:|---:|:-:|---:|"]
     for d in a["capag_p"]["detalhe"]:

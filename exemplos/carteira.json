@@ -1,15 +1,116 @@
-{"casos": [
- {"id":"pj-lucro-real","contribuinte":"INDUSTRIA FICTICIA S/A (exemplo)","grupo":2,"data_ciencia":"2026-12-10","divida_consolidada":4000000,
-  "variaveis_capag_p":{"V1":300000,"V3":20000,"V4":2500000,"V5":1800000,"V6":3200000,"V9":150000},
-  "efetiva":{"resultado_operacional_anual":120000,"despesas":[{"desc":"Retiradas sócios","valor":90000,"justificada":false}],
-   "ativos":[{"desc":"Maquinário","valor_liquidacao_forcada":400000,"essencial_atividade":true},{"desc":"Terreno ocioso","valor_liquidacao_forcada":250000}]}},
- {"id":"pj-simples","contribuinte":"COMERCIO SIMPLES ME (exemplo)","grupo":3,"data_ciencia":"2026-11-25","divida_consolidada":900000,
-  "variaveis_capag_p":{"V1":1800000,"V2":120000,"V3":0,"V4":0,"V5":0,"V6":600000,"V8":80000},
-  "efetiva":{"resultado_operacional_anual":40000,"despesas":[],"ativos":[{"desc":"Estoque","valor_liquidacao_forcada":60000}]}},
- {"id":"mei","contribuinte":"MEI FICTICIO (exemplo)","grupo":4,"data_ciencia":"2026-12-15","divida_consolidada":60000,
-  "variaveis_capag_p":{"V1":81000,"V2":6000,"V6":30000,"V10":20000},
-  "efetiva":{"resultado_operacional_anual":25000,"ativos":[]}},
- {"id":"pf-1","contribuinte":"PESSOA FISICA FICTICIA (exemplo)","grupo":1,"data_ciencia":"2026-12-01","divida_consolidada":700000,
-  "variaveis_capag_p":{"V1":50000,"V2":180000,"V3":10000,"V4":900000,"V5":0},
-  "efetiva":{"renda_liquida_anual":60000,"bens":[{"desc":"Imóvel residencial único","valor_liquidacao_forcada":500000,"impenhoravel":true},{"desc":"Aplicação","valor_liquidacao_forcada":80000}]}}
-]}
+{
+ "casos": [
+  {
+   "id": "pj-lucro-real",
+   "contribuinte": "INDUSTRIA FICTICIA S/A (exemplo)",
+   "grupo": 2,
+   "data_ciencia": "2026-12-10",
+   "variaveis_capag_p": {
+    "V1": 300000,
+    "V3": 20000,
+    "V4": 2500000,
+    "V5": 1800000,
+    "V6": 3200000,
+    "V9": 150000
+   },
+   "efetiva": {
+    "resultado_operacional_anual": 120000,
+    "despesas": [
+     {
+      "desc": "Retiradas sócios",
+      "valor": 90000,
+      "justificada": false
+     }
+    ],
+    "ativos": [
+     {
+      "desc": "Maquinário",
+      "valor_liquidacao_forcada": 400000,
+      "essencial_atividade": true
+     },
+     {
+      "desc": "Terreno ocioso",
+      "valor_liquidacao_forcada": 250000
+     }
+    ]
+   },
+   "divida_pgfn": 3000000,
+   "divida_rfb_definitiva": 1000000,
+   "divida_contencioso_rfb": 500000
+  },
+  {
+   "id": "pj-simples",
+   "contribuinte": "COMERCIO SIMPLES ME (exemplo)",
+   "grupo": 3,
+   "data_ciencia": "2026-11-25",
+   "divida_consolidada": 900000,
+   "variaveis_capag_p": {
+    "V1": 1800000,
+    "V2": 120000,
+    "V3": 0,
+    "V4": 0,
+    "V5": 0,
+    "V6": 600000,
+    "V8": 80000
+   },
+   "efetiva": {
+    "resultado_operacional_anual": 40000,
+    "despesas": [],
+    "ativos": [
+     {
+      "desc": "Estoque",
+      "valor_liquidacao_forcada": 60000
+     }
+    ]
+   },
+   "situacoes_irrecuperavel": [
+    "recuperacao_judicial_extrajudicial"
+   ]
+  },
+  {
+   "id": "mei",
+   "contribuinte": "MEI FICTICIO (exemplo)",
+   "grupo": 4,
+   "data_ciencia": "2026-12-15",
+   "divida_consolidada": 60000,
+   "variaveis_capag_p": {
+    "V1": 81000,
+    "V2": 6000,
+    "V6": 30000,
+    "V10": 20000
+   },
+   "efetiva": {
+    "resultado_operacional_anual": 25000,
+    "ativos": []
+   }
+  },
+  {
+   "id": "pf-1",
+   "contribuinte": "PESSOA FISICA FICTICIA (exemplo)",
+   "grupo": 1,
+   "data_ciencia": "2026-12-01",
+   "divida_consolidada": 700000,
+   "variaveis_capag_p": {
+    "V1": 50000,
+    "V2": 180000,
+    "V3": 10000,
+    "V4": 900000,
+    "V5": 0
+   },
+   "efetiva": {
+    "renda_liquida_anual": 60000,
+    "bens": [
+     {
+      "desc": "Imóvel residencial único",
+      "valor_liquidacao_forcada": 500000,
+      "impenhoravel": true
+     },
+     {
+      "desc": "Aplicação",
+      "valor_liquidacao_forcada": 80000
+     }
+    ]
+   }
+  }
+ ]
+}
