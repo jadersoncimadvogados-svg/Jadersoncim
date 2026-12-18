@@ -1,6 +1,6 @@
 import argparse, json, sys
 from datetime import date
-from . import checklist, revisao, carteira
+from . import checklist, revisao, carteira, regularize
 from .html import md_to_html
 
 def main():
@@ -11,7 +11,18 @@ def main():
     c = sub.add_parser("checklist", help="Confere pasta de documentos"); c.add_argument("pasta"); c.add_argument("--tipo", default="pj", choices=["pj", "pf"])
     k = sub.add_parser("carteira", help="Vários casos de uma vez (arquivo JSON com lista ou pasta de JSONs)")
     k.add_argument("origem"); k.add_argument("-o", "--saida", default="saida_carteira"); k.add_argument("--docs", help="pasta-base com uma subpasta por id do caso")
+    g = sub.add_parser("regularize", help="Lê o relatório de dívida ativa do REGULARIZE (PDF) e confere a soma")
+    g.add_argument("pdf"); g.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    if a.cmd == "regularize":
+        r = regularize.ler(regularize.texto(a.pdf))
+        if a.json: print(json.dumps(r, ensure_ascii=False, indent=1)); return
+        f = lambda v: f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        print(f"{r['n']} inscrições | soma {f(r['soma'])} | impresso {f(r['total_impresso'] or 0)} | {'CONFERE' if r['confere'] else 'NÃO CONFERE - revisar manualmente'}")
+        print(f"Simples {f(r['simples'])} | demais {f(r['demais'])} | ajuizadas {f(r['ajuizadas'])} | garantidas {f(r['garantidas'])}")
+        print("Inscrições >15 anos:", ", ".join(r["mais_15_anos"]) or "nenhuma")
+        print("Obs.: dívida definitivamente constituída na RFB não consta deste relatório.")
+        return
     if a.cmd == "carteira":
         ls = carteira.processar(carteira.carregar(a.origem), a.saida, a.docs)
         for l in ls: print(f"{l['contribuinte'][:40]:40} {l['rating_p']:>3} -> {l['rating_e']:<3} dias={l['dias_restantes']!s:>4}  {l['recomendacao']}")

@@ -42,3 +42,21 @@ class TC(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ls = carteira.processar(casos, d)
             self.assertEqual(len(ls), 4); self.assertTrue((pathlib.Path(d)/"resumo.md").exists())
+
+class TR(unittest.TestCase):
+    def test_regularize_sintetico(self):
+        from datetime import date
+        from capag import regularize
+        def bloco(n, d, sit, v, rec, pr, mu, ju, en, proc="Não há registros"):
+            return (f"{n}\n{d}\nEMPRESA FICTICIA\n00.000.000/0001-00\n{sit}\nR$ {v}\nInformações Gerais\n"
+                    f"Natureza da inscrição: TRIBUTARIA\nReceita da dívida: {rec}\nData da extinção: Não há registros\n"
+                    f"Nº único do processo judicial: {proc}\nValores da Dívida\nPrincipal\nR$ {pr}\nMulta\nR$ {mu}\n"
+                    f"Juros de mora\nR$ {ju}\nEncargo legal\nR$ {en}\n")
+        txt = ("Valor total da dívida*: R$ 300,00\n"
+               + bloco("11 1 11 111111-11", "01/01/2000", "ATIVA", "100,00", "1507 - DIV ATIVA-SIMPLES NACIONAL", "70,00", "10,00", "10,00", "10,00")
+               + bloco("22 2 22 222222-22", "01/01/2025", "AJUIZADA", "200,00", "0220 - COFINS", "140,00", "20,00", "20,00", "20,00", "123-\n45.2026"))
+        r = regularize.ler(txt, date(2026, 12, 18))
+        self.assertEqual(r["n"], 2); self.assertTrue(r["confere"])
+        self.assertEqual(r["simples"], 100.0); self.assertEqual(r["ajuizadas"], 200.0)
+        self.assertEqual(r["mais_15_anos"], ["11 1 11 111111-11"])
+        self.assertEqual(r["inscricoes"][1]["processo_judicial"], "123-45.2026")
