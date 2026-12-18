@@ -127,7 +127,7 @@ function resultado(){
    ${pz?`<p class="${pz.restam<0?"bad":pz.restam<=7?"warn":""}">Prazo (30 dias corridos, a conferir): até <b>${pz.limite.split("-").reverse().join("/")}</b> — ${pz.restam<0?"VENCIDO":`restam ${pz.restam} dias`}</p>`:`<p class="warn">Informe a data da ciência.</p>`}
    <ul class="al">${a.alertas.map(x=>`<li class="n-${x.n}">${esc(x.t)}</li>`).join("")}</ul>
    <details><summary>Detalhe da Capag-P</summary><table>${a.p.detalhe.map(d=>`<tr><td>${d.var}</td><td class="r">${C.brl(d.valor)}</td><td>${d.usada?"":"(não usada)"}</td><td class="r">${C.brl(d.contrib)}</td></tr>`).join("")}</table></details>
-   <button data-act="relint">Imprimir relatório interno</button></div>`;
+   <button class="pri" data-act="parecer">Imprimir parecer técnico</button> <button data-act="relint">Relatório resumido</button></div>`;
 }
 
 function abaAssinar(c){
@@ -168,6 +168,7 @@ document.addEventListener("click",async e=>{
   else if(act==="gerartodos"){const a=c._a=C.analisar({...c,efetiva:{...c.efetiva,tipo:c.tipo}});const hs=Object.entries(DOCS.GERADOS).filter(([k])=>k!=="assinaturas"&&(c.tipo==="pj"||!["d_socios_desp","d_socios_caixa"].includes(k))).map(([,d])=>d.fn(c,a));
     abrir(hs[0]+hs.slice(1).map(h=>`<div style="page-break-before:always"></div>`+h.replace(/^[\s\S]*?<\/style>/,"")).join(""));}
   else if(act==="usardfc"){c.efetiva.resultado_operacional_anual=String(Math.round(c.dfc.op_total/c.dfc.anos.length));render();}
+  else if(act==="parecer")abrir(DOCS.parecer(c,c._a=C.analisar({...c,efetiva:{...c.efetiva,tipo:c.tipo}})));
   else if(act==="relint")abrir(DOCS.relatorioInterno(c,c._a));
   else if(act==="zip")await gerarZip(c);
   else if(act==="pdfunico")await gerarPdfUnico(c);
