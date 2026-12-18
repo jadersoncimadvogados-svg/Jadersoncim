@@ -6,6 +6,7 @@ Triagem para o pedido de revisão da capacidade de pagamento (Portaria PGFN nº 
 python3 -m capag relatorio exemplos/caso_pj.json --pasta ./documentos -o relatorio.md
 # várias empresas/pessoas de uma vez (JSON com lista, ou pasta com um JSON por caso; --docs = pasta com subpasta por id)
 python3 -m capag carteira exemplos/carteira.json -o saida --docs ./documentos
+python3 -m capag relatorio exemplos/caso_pj.json --html -o relatorio.html   # abre direto no Chrome
 python3 -m capag checklist ./documentos --tipo pj
 python3 -m unittest discover -s tests
 ```

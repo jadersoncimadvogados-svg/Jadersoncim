@@ -1,5 +1,5 @@
 """Processa várias empresas/pessoas de uma vez e prioriza o trabalho."""
-import csv, json
+import csv, json, re
 from datetime import date
 from pathlib import Path
 from . import checklist, revisao
@@ -58,4 +58,10 @@ def processar(casos: list, saida: str, base_docs: str | None = None) -> list:
         md += ["", "_Se o grupo for reconhecido em decisão definitiva, a PGFN usa a capacidade do grupo: revise as empresas em conjunto._"]
     md += ["", "_Triagem automatizada; Capag-E é simulação. Ver FONTES_LEGAIS.md para o que não foi verificado._"]
     (out / "resumo.md").write_text("\n".join(md), encoding="utf-8")
+    from .html import md_to_html
+    h = md_to_html("\n".join(md), "Painel CAPAG")
+    h = re.sub(r'href="([^"]+)\.md"', r'href="\1.html"', h)
+    (out / "resumo.html").write_text(h, encoding="utf-8")
+    for f in out.glob("*.md"):
+        if f.name != "resumo.md": (out / (f.stem + ".html")).write_text(md_to_html(f.read_text(encoding="utf-8"), f.stem), encoding="utf-8")
     return linhas
