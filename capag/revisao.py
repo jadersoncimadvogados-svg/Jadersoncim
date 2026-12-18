@@ -42,6 +42,9 @@ def analisar(caso: dict) -> dict:
         alertas.append(f"Contencioso administrativo na RFB ({_m(cont)}) NÃO entra na classificação (FAQ PGFN); não use como argumento de revisão — para isso o serviço é outro (revisão de débito). Alternativa: transação de pequeno valor no contencioso (Port. Norm. MF 1.584/2023, arts. 30-32: PF/ME/EPP, até 60 salários mínimos por processo, desconto até 50%, até 60 meses — só quando houver edital aberto).")
     if irr:
         alertas.append("Há situação que pode tornar o crédito irrecuperável independentemente da Capag; avaliar transação por esse caminho.")
+        alertas.append("Port. PGFN 1.457/2024, art. 25 §1º: a situação precisa constar nas bases do CNPJ/CPF (Receita) até a data da proposta — cabe ao devedor providenciar o registro. §2º: baixa por liquidação voluntária, sozinha, não presume irrecuperabilidade.")
+    if "falencia" in irr:
+        alertas.append("FALIDO: na transação individual a Capag efetiva é o valor que seria destinado ao crédito fazendário pela ordem da legislação falimentar (art. 49, Port. 1.457/2024) — a simulação de Capag-E deste programa NÃO se aplica; exigir relatório do administrador judicial (art. 49, p.ú.).")
     alertas += p["avisos"]
     return dict(capag_p=p, capag_e=e, rating_p=rp, rating_e=re_, alertas=alertas, divida=divida)
 

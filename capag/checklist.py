@@ -24,6 +24,7 @@ ITENS = [
  ("d_creditos_uniao", "Declaração sobre direitos creditórios contra a União", "formulário REGULARIZE", True, "pj,pf", ["creditorios", "creditos_uniao"]),
  ("d_alienacao", "Declaração de alienação, oneração ou ocultação de bens", "formulário REGULARIZE", True, "pj,pf", ["alienacao", "oneracao", "ocultacao"]),
  ("laudo_abnt", "Laudo de avaliação de ativos a valor de liquidação forçada (ABNT NBR 14.653) — se pretender excluir ativos do PLR", "orientação PGFN (análise da Capag-E)", False, "pj,pf", ["nbr", "14653", "liquidacao_forcada", "avaliacao"]),
+ ("adm_judicial", "Relatório do administrador judicial (se devedor falido — instrui a proposta de transação individual)", "art. 49, p.ú., Port. 1.457/2024", False, "pj", ["administrador_judicial", "adm_judicial", "massa_falida"]),
  ("ciencia", "Comprovante da data de ciência da Capag contestada (para o prazo de 30 dias)", "prazo do serviço", True, "pj,pf", ["ciencia", "regularize_capag", "capag_p"]),
 ]
 
